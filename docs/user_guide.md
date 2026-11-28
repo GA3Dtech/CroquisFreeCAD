@@ -3,7 +3,8 @@
 A walkthrough of the Croquis workbench, from installation to export, with
 screenshots of each step. The reference tables (every command, tool and
 shortcut) are in the [README](../README.md); scripting is in the
-[Python API](api.md).
+[Python API](api.md). The whole tour is also shown in a
+[presentation video](https://youtu.be/Lvr3ZJKL0-Y) (in French).
 
 The screenshots show the French interface. Croquis follows the FreeCAD
 language (English, French, German, Italian, Spanish), so the labels below

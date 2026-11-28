@@ -23,9 +23,12 @@ Two main uses:
    sheet at low opacity, and explore variants with markers on top.
 
 A step-by-step, illustrated walkthrough is in the
-[user guide](docs/user_guide.md). An article (in French) presents the
-workbench:
-[CroquisFreeCAD, a sketching workbench](https://memovideo.ga3d.tech/blog/articles/croquisfreecad-atelier-croquis-ga3d/).
+[user guide](docs/user_guide.md). A video and an article (both in French)
+present the workbench:
+
+- Video: [Croquis for FreeCAD, presentation](https://youtu.be/Lvr3ZJKL0-Y)
+- Article: [CroquisFreeCAD, a sketching workbench](https://memovideo.ga3d.tech/blog/articles/croquisfreecad-atelier-croquis-ga3d/)
+
 Screenshots show the French interface; the workbench follows the FreeCAD
 language (English, French, German, Italian, Spanish).
 
