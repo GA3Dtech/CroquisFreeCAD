@@ -6,10 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-28
+
 ### Added
 - Illustrated documentation: screenshots and animations in the README, a
   step-by-step [user guide](docs/user_guide.md), installation from the
-  Addon Manager with a custom repository.
+  Addon Manager with a custom repository, link to the presentation video
+  (in French, auto-translated subtitles on YouTube).
 
 ### Fixed
 - *Hand-drawn look* now also applies to the selected shape with the edit

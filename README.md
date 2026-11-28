@@ -38,7 +38,7 @@ language (English, French, German, Italian, Spanish).
 
 ## Status
 
-Version 0.4.1.
+Version 0.4.2.
 
 | Feature | State |
 |---|---|
