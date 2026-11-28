@@ -146,7 +146,7 @@ tests/run_all.sh unit       # or render / freecad / vanilla / gui
 
 Unit and rendering tests run on plain Python (pytest, PySide6, numpy); the
 other levels run inside a FreeCAD AppImage (`FREECAD_APPIMAGE`). The CI runs
-them all on FreeCAD 1.1.4, 26.3rc2 and a 27.1 development build, including a check that every file
+them all on FreeCAD 1.1.4, 26.3rc3 and a 27.1 development build, including a check that every file
 written by Croquis opens in a FreeCAD **without the addon**, its image plane
 intact.
 
