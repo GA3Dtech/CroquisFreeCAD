@@ -121,7 +121,7 @@ def board(doc, croquis_wb, monkeypatch):
 
 
 TOOL_KEYS = [("pencil", "P"), ("grease", "G"), ("marker", "M"), ("highlight", "W"),
-             ("line", "L"), ("spline", "S"), ("arrow", "A"), ("eraser", "E")]
+             ("line", "L"), ("spline", "S"), ("arrow", "A"), ("fill", "B"), ("eraser", "E")]
 
 
 @pytest.mark.parametrize("tool,letter", TOOL_KEYS)
@@ -285,3 +285,30 @@ def test_sheet_fitted_until_the_user_zooms(board):
     assert c.zoom == zoom
     c.fit()                                         # F still fits
     assert fits()
+
+
+def test_fill_tool_on_the_board(board):
+    QtCore, _g, _w, _t = qt()
+    obj, b = board
+    c = b.canvas
+    for a, z in (((30, 30), (150, 30)), ((150, 30), (150, 110)), ((150, 110), (30, 110)),
+                 ((30, 110), (30, 30))):
+        c.set_tool("line")
+        pa, pz = c.to_widget(a), c.to_widget(z)
+        drag(c, [(pa.x(), pa.y()), (pz.x(), pz.y())])
+    key(c, QtCore.Qt.Key_B)
+    assert c.tool == "fill" and not b.size_spin.isEnabled()
+    b.options_bridge.setValue("fill_tolerance", 20)
+    assert c.tool_settings["fill"]["tolerance"] == 20
+    c.set_color("#c03030")
+    p = c.to_widget((90, 70))
+    mouse(c, QtCore.QEvent.MouseButtonPress, p.x(), p.y(), QtCore.Qt.LeftButton,
+          QtCore.Qt.LeftButton)
+    mouse(c, QtCore.QEvent.MouseButtonRelease, p.x(), p.y(), QtCore.Qt.NoButton,
+          QtCore.Qt.LeftButton)
+    st = c.sheet.strokes[-1]
+    assert st.tool == "fill" and st.color == "#c03030" and st.layer == "marker"
+    x0, y0, x1, y1 = st.bounds()
+    assert 28 < x0 < 31 and 149 < x1 < 152
+    key(c, QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier)
+    assert c.sheet.strokes[-1].tool == "line"

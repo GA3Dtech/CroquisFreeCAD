@@ -38,6 +38,7 @@ Version 0.4.
 | Text boxes and callouts: font, size, bold, italic, colour, alignment, wrapping, frame, background | done |
 | Scale tool (real length of a segment), sheets from a 3D view placed on the view at scale | done |
 | Sketch on a face: transparent sheet laid on a picked face | done |
+| Fill tool (paint bucket), background changed afterwards | done |
 | Camera-aligned guide for an existing sheet | next |
 | Styled shapes (circle, ellipse, rectangle, arc) | done |
 | SVG export, TechDraw, chisel tip, custom palettes | v0.4 |
@@ -95,6 +96,7 @@ picture.
 | `O` | Shapes | (of the drawing tool) | Circle, ellipse, rectangle or arc from one drop-down button (the last shape is kept): drag to draw, `Shift` for circle / square / half circle, `Esc` cancels; drawn with the last drawing tool, slightly hand-drawn; reshape it with `V` (corners, arc ends and radius, move). |
 | `T` | Text box | Lines | Click to write (Escape or a click elsewhere validates, double-click to edit); font, size, bold, italic, colour, alignment, wrap width, frame, white background and callout arrow in the text panel; with `V`, drag the box, its width handle or the callout tip. |
 | `K` | Scale | – | Drag over something of known size and type its real length: the sheet takes the right size in 3D (shown as "3D scale 1:n"). |
+| `B` | Fill | Marker | Click inside an area closed by the drawing: it is filled under the lines, multiplied like a marker. Colour tolerance, closing of small gaps, and boundaries (everything shown, 3D guide included, or the drawing only) in the tool options. Undo and erasers work on it. |
 | `E` | Eraser | All or one | *Soft* removes pixels; *Whole strokes* deletes every stroke it touches. |
 | `V` | Edit vector strokes | – | Click a line or spline: drag its anchors, handles or the whole stroke; colour, size, opacity and width profile apply to it; `Delete` removes it. |
 
@@ -106,7 +108,11 @@ proportions), rotate it with the round handle; its panel sets opacity,
 whether it shows in the 3D image, lock, stacking. Erasers never touch
 pictures. `Ctrl+C` copies the rendered sheet.
 
-**3D guide**: *3D guide…* on the board captures the model seen along the
+**Background**: *Background…* on the board changes the paper and the
+background at any time, with the choices of the New sheet dialog: a 3D
+guide (below), a capture of the 3D view filling the sheet, or none.
+
+**3D guide**: the *Background…* dialog captures the model seen along the
 sheet's normal, framed on the sheet in true size (edges, wireframe or
 shaded), and shows it under the strokes: a stroke drawn on an edge falls on
 it in 3D. The guide never goes into the image plane nor the exports; its

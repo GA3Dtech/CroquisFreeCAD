@@ -303,6 +303,16 @@ def render_stroke(stroke, scale, limit=None):
     img = QtGui.QImage(r.width(), r.height(), QtGui.QImage.Format_ARGB32_Premultiplied)
     img.fill(0)
     origin = (r.x(), r.y())
+    if stroke.kind == "fill":
+        from . import fill
+        painter = QtGui.QPainter(img)
+        try:
+            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+            painter.translate(-origin[0], -origin[1])
+            painter.fillPath(fill.path_of(stroke, scale), QtGui.QColor(stroke.color))
+        finally:
+            painter.end()
+        return img, r.topLeft()
     drawn = vector_pseudo_stroke(stroke, scale) if stroke.kind == "vector" else stroke
     raster = StrokeRaster(img, origin, drawn, scale)
     if len(drawn.points) == 1:

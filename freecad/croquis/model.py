@@ -118,7 +118,9 @@ ALL_LAYERS = "*"
 
 # Drawing tools and their defaults. Sizes in mm.
 #   kind: "raster" (pressure brush), "vector" (tapered Bezier stroke whose
-#         width follows a profile), "eraser" (raster, removes pixels)
+#         width follows a profile), "eraser" (raster, removes pixels),
+#         "fill" (paint bucket: points = outline rings (x, y, ring index),
+#         filled even-odd)
 #   pressure_width: share of the width driven by pressure (0 = constant)
 #   pressure_alpha: share of the opacity driven by pressure
 #   grain: strength of the paper grain showing through (0 = solid)
@@ -208,6 +210,18 @@ TOOLS = {
         "grain": 0.0,
         "grain_pressure": 0.0,
     },
+    "fill": {
+        "label": N_("Fill"),
+        "kind": "fill",
+        "layer": "marker",
+        "color": "#a9b4be",
+        "size": 0.0,
+        "opacity": 0.6,
+        "pressure_width": 0.0,
+        "pressure_alpha": 0.0,
+        "grain": 0.0,
+        "grain_pressure": 0.0,
+    },
     "eraser": {
         "label": N_("Eraser"),
         "kind": "eraser",
@@ -221,7 +235,8 @@ TOOLS = {
         "grain_pressure": 0.0,
     },
 }
-TOOL_KEYS = ["pencil", "grease", "marker", "highlight", "line", "spline", "arrow", "eraser"]
+TOOL_KEYS = ["pencil", "grease", "marker", "highlight", "line", "spline", "arrow", "fill",
+             "eraser"]
 
 # Width profile of vector strokes (stroke.params):
 #   peak: position of the widest point along the stroke (0..1)

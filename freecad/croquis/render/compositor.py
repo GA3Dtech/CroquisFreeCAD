@@ -267,6 +267,26 @@ class Compositor(object):
         """The stroke was removed from the sheet: repaint its layer(s)."""
         return self.refresh_strokes([stroke])
 
+    def reference(self, drawing_only=False):
+        """Picture the fill tool looks at: the composite as shown, or the
+        drawing alone (strokes and texts: no paper, guide nor pictures)."""
+        if not drawing_only:
+            return self.image
+        img = new_image(self.w, self.h)
+        painter = QtGui.QPainter(img)
+        try:
+            for key, _label, blend in model.LAYERS:
+                layer = self.layers.get(key)
+                info = self.sheet.layers.get(key, {"visible": True, "opacity": 1.0})
+                if layer is None or key in ("underlay", "images") or not info["visible"]:
+                    continue
+                painter.setCompositionMode(blend_mode(blend))
+                painter.setOpacity(info["opacity"])
+                painter.drawImage(0, 0, layer)
+        finally:
+            painter.end()
+        return img
+
     # --- composition
     def compose(self, rect=None):
         """Recompose the whole image, or only `rect` (QRect)."""

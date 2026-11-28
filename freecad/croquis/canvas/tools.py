@@ -37,8 +37,8 @@ import math
 import time
 
 from .. import model, prefs
-from ..qt import QtCore, QtGui
-from ..render import brushes
+from ..qt import QtCore, QtGui, QtWidgets
+from ..render import brushes, fill
 from ..render import stroke_geom as geom
 from . import undo
 
@@ -286,7 +286,7 @@ class StrokeEraserTool(Tool):
                     or y < b[1] - radius or y > b[3] + radius:
                 continue
             d = geom.distance_to_polyline(brushes.stroke_polyline(s), x, y)
-            if d <= radius + s.size / 2.0:
+            if d <= radius + s.size / 2.0 or (s.kind == "fill" and fill.contains(s, x, y)):
                 found.append(s)
         if found:
             self.hits.extend(found)
@@ -1188,6 +1188,38 @@ class ScaleTool(Tool):
         painter.drawText(mid, "%.1f mm" % mm)
 
 
+# ----------------------------------------------------------------------
+#  Fill (paint bucket)
+# ----------------------------------------------------------------------
+class FillTool(Tool):
+    """Click inside an area closed by the drawing: it is filled with the
+    tool's colour, on the marker layer (under the lines, multiplied like a
+    marker). The area is found on what the board shows (or the drawing
+    alone), with a colour tolerance and small gaps closed; the result is an
+    ordinary stroke (undo, erasers, exports)."""
+
+    show_size = False
+
+    def press(self, pos, pressure, mods):
+        c = self.c
+        x, y = c.to_mm(pos)
+        if not (0 <= x < c.sheet.width and 0 <= y < c.sheet.height):
+            return
+        st = self.settings
+        comp = c.compositor
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        try:
+            img = comp.reference(drawing_only=st.get("sample") == "drawing")
+            pts = fill.fill_points(img, x, y, comp.scale, st.get("tolerance", 10) / 100.0,
+                                   st.get("gap", 1.5))
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+        if pts:
+            t = model.TOOLS["fill"]
+            self.c.undo_stack.push(undo.AddStroke(c, model.Stroke(
+                "fill", st["color"], 0.0, st["opacity"], t["layer"], pts)))
+
+
 def make_tool(canvas, key):
     """Tool object for a tool key (and its current mode)."""
     if key == "edit":
@@ -1198,6 +1230,8 @@ def make_tool(canvas, key):
         return TextTool(canvas, key)
     if key == "shape":
         return ShapeTool(canvas, key)
+    if key == "fill":
+        return FillTool(canvas, key)
     kind = model.tool_kind(key)
     if kind == "vector":
         straight = key == "line" or (key == "arrow" and

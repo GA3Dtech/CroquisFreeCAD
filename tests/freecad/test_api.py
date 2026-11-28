@@ -96,6 +96,10 @@ def test_add_and_list_every_tool(doc, sheet):
     {"tool": "spline", "points": [[0, 0], [1, 1]], "bezier": [[0, 0]] * 4},
     {"tool": "spline", "points": [[0, 0], [1, 1]], "profile": {"peak": 2}},
     {"tool": "spline", "points": [[0, 0], [1, 1]], "profile": {"width": 1}},
+    {"tool": "fill", "points": [[0, 0]]},
+    {"tool": "fill", "rings": []},
+    {"tool": "fill", "rings": [[[0, 0], [1, 1]]]},
+    {"tool": "pencil", "points": [[0, 0]], "rings": [[[0, 0], [1, 0], [1, 1]]]},
 ])
 def test_invalid_strokes(doc, sheet, bad):
     with pytest.raises(errors.InvalidStrokeError):
@@ -370,3 +374,66 @@ def test_sheet_on_face(doc):
             api.create_sheet_on_face(bad[0], bad[1], doc=doc)
     with pytest.raises(errors.InvalidArgumentError):
         api.create_sheet_on_face("Box", "Face1", point="x", doc=doc)
+
+
+def test_fill_area(doc, sheet):
+    name = sheet["name"]
+    box = [{"tool": "line", "points": p} for p in (
+        [[40, 30], [120, 30]], [[120, 30], [120, 100]], [[120, 100], [40, 100]],
+        [[40, 100], [40, 30]])]
+    api.add_strokes(name, box, doc=doc)
+    st = api.fill_area(name, 80, 60, color="#C03030", opacity=0.8, doc=doc)
+    json.dumps(st)
+    assert st["tool"] == "fill" and st["layer"] == "marker" and st["index"] == 4
+    assert st["color"] == "#c03030" and len(st["rings"]) == 1
+    xs = [p[0] for p in st["rings"][0]]
+    assert 38 < min(xs) < 41 and 119 < max(xs) < 122
+    k = 72 / 25.4
+
+    def pixel():
+        img = to_array(load(doc.getObject(sheet["image_plane"]).ImageFile))
+        return [int(v) for v in img[int(60 * k), int(80 * k), :3]]
+    red = pixel()
+    assert red[0] > 150 and red[2] < 120                    # filled, multiplied on white
+    # round trip through add_strokes
+    res = api.add_strokes(name, [{"tool": "fill", "rings": st["rings"], "color": "#3030c0"}],
+                          doc=doc)
+    assert api.list_strokes(name, doc=doc)[res["indices"][0]]["rings"] == st["rings"]
+    assert pixel()[0] < red[0] - 40                         # the blue fill multiplies on it
+    with pytest.raises(errors.InvalidArgumentError):
+        api.fill_area(name, 500, 60, doc=doc)
+    with pytest.raises(errors.InvalidArgumentError):
+        api.fill_area(name, 80, 60, boundaries="guide", doc=doc)
+
+
+def test_set_background_none_and_headless(doc, sheet):
+    from freecad.croquis import model
+    from freecad.croquis import sheet as sheet_mod
+    obj = doc.getObject(sheet["name"])
+    data = sheet_mod.sheet_data(obj)
+    bg = api.image_element(data, _qimage(), None, margin=0.0)
+    bg.extra["background"] = True
+    data.elements.append(bg)
+    other = api.image_element(data, _qimage(), None)
+    data.elements.append(other)
+    sheet_mod.write(obj, data)
+    assert len(api.list_images(obj, doc=doc)) == 2
+    with pytest.raises(errors.InvalidArgumentError):
+        api.set_background(obj, "kraft", doc=doc)
+    if not App.GuiUp:
+        with pytest.raises(errors.GuiRequiredError):
+            api.set_background(obj, "guide_shaded", doc=doc)
+    api.set_background(obj, "none", doc=doc)
+    left = api.list_images(obj, doc=doc)
+    assert [i["id"] for i in left] == [other.id]
+    assert not hasattr(obj, bg.file) and hasattr(obj, other.file)
+    assert api.get_sheet(obj, doc=doc)["underlay"] is None
+    assert model.SheetData.UNDERLAY_FILE not in sheet_mod.sheet_data(obj).files
+
+
+def _qimage():
+    from freecad.croquis.qt import QtGui
+    api._ensure_qt()
+    img = QtGui.QImage(40, 30, QtGui.QImage.Format_ARGB32)
+    img.fill(QtGui.QColor(200, 120, 40))
+    return img

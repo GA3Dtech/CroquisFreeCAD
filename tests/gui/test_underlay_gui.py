@@ -103,7 +103,7 @@ def test_guide_never_in_image_plane(doc):
     assert api.get_sheet(obj, doc=doc)["underlay"] is None
 
 
-def test_board_guide_dialog(doc):
+def test_board_background_dialog(doc):
     from freecad.croquis import panels
     box = doc.addObject("Part::Box", "Box")
     box.Placement.Base = App.Vector(10, 10, 0)
@@ -112,16 +112,46 @@ def test_board_guide_dialog(doc):
     obj = sheet.create_sheet(doc, "A5L", 72, "white", "XY", "G")
     b = sheet.open_board(obj)
     process()
-    m = panels.guide_model(b)
+    m = panels.background_model(b)
+    assert m.values()["background"] == "none" and m.values()["paper"] == "white"
+    assert m.set("background", "guide_edges") and m.set("paper", "kraft")
     assert m.accept(), m.error
     assert b.sheet.underlay["style"] == "edges" and b.canvas.compositor.underlay is not None
-    assert b.is_modified()
+    assert b.sheet.paper == "kraft" and b.is_modified()
     sheet.close_board(obj)                                   # saved with the sheet
     assert api.get_sheet(obj, doc=doc)["underlay"]["mode"] == "plane"
-    assert hasattr(obj, model.SheetData.UNDERLAY_FILE)
+    assert hasattr(obj, model.SheetData.UNDERLAY_FILE) and obj.Paper == "kraft"
     b = sheet.open_board(obj)
     process()
     assert b.canvas.compositor.underlay is not None          # shown again
-    assert panels.guide_model(b).trigger("clear") == "close"
+    m = panels.background_model(b)
+    assert m.values()["background"] == "guide_edges"
+    assert m.set("background", "picture") and m.accept(), m.error     # guide -> capture
+    assert b.sheet.underlay is None
+    pics = panels.background_pictures(b.sheet)
+    assert len(pics) == 1 and b.sheet.elements[0] is pics[0]
+    m = panels.background_model(b)
+    assert m.values()["background"] == "picture"
+    assert m.set("background", "guide_shaded") and m.accept(), m.error  # capture -> guide
+    assert not panels.background_pictures(b.sheet) and b.sheet.underlay["style"] == "shaded"
+    m = panels.background_model(b)
+    assert m.set("background", "none") and m.accept(), m.error
+    assert b.sheet.underlay is None
     sheet.close_board(obj)
     assert not hasattr(obj, model.SheetData.UNDERLAY_FILE)
+
+
+def test_api_set_background(doc):
+    from freecad.croquis import panels
+    doc.addObject("Part::Box", "Box")
+    doc.recompute()
+    Gui.setActiveDocument(doc.Name)
+    info = api.create_sheet(doc, "A5L", 72, "white", "XY", label="B")
+    api.set_background(info["name"], "picture", doc=doc)
+    obj = doc.getObject(info["name"])
+    assert panels.background_of(sheet.sheet_data(obj)) == "picture"
+    api.set_background(obj, "guide_wireframe", doc=doc)
+    data = sheet.sheet_data(obj)
+    assert panels.background_of(data) == "guide_wireframe" and not data.images()
+    api.set_background(obj, "none", doc=doc)
+    assert panels.background_of(sheet.sheet_data(obj)) == "none"

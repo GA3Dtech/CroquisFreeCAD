@@ -30,7 +30,7 @@ def test_tool_layers_exist():
 def test_tool_keys_and_kinds():
     assert set(model.TOOL_KEYS) == set(model.TOOLS)
     for key in model.TOOL_KEYS:
-        assert model.tool_kind(key) in ("raster", "vector", "eraser")
+        assert model.tool_kind(key) in ("raster", "vector", "eraser", "fill")
         for field in ("label", "color", "size", "opacity", "pressure_width",
                       "pressure_alpha", "grain"):
             assert field in model.TOOLS[key], (key, field)

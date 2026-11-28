@@ -39,7 +39,7 @@ Contract:
 
 Stroke format of add_strokes() / list_strokes():
     {"tool": "pencil" | "grease" | "marker" | "highlight" | "eraser"
-             | "line" | "spline" | "arrow",
+             | "line" | "spline" | "arrow" | "fill",
      "points": [[x, y, pressure], ...]   raster tools and eraser (mm, 0..1;
                                          pressure optional, default 1)
                [[x, y], ...]             line / spline: points the curve goes
@@ -50,7 +50,9 @@ Stroke format of add_strokes() / list_strokes():
      "opacity": 0..1, "layer": layer key ("*" = all layers, eraser only),
      "profile": {"peak": 0..1, "tin": 0..1, "tout": 0..1}  line / spline / arrow
      "heads": {"start": bool, "end": bool, "style": "open" | "filled" | "dot",
-               "size": mm (0 = from the width)}                arrow only}
+               "size": mm (0 = from the width)}                arrow only
+     "rings": [[[x, y], ...], ...]       fill only: outlines (mm), filled
+                                         with the even-odd rule}
 Missing optional fields take the tool defaults (model.TOOLS).
 """
 
@@ -71,7 +73,7 @@ from .errors import (
 )
 from .i18n import tr
 
-API_VERSION = "1.10.0"
+API_VERSION = "1.11.0"
 
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -193,6 +195,9 @@ def _stroke_out(index, s):
         if s.tool == "arrow":
             geom["heads"] = {"start": prof["head_start"], "end": prof["head_end"],
                              "style": prof["head_style"], "size": prof["head_size"]}
+    elif s.kind == "fill":
+        from .render import fill
+        geom = {"rings": [[[round(x, 3), round(y, 3)] for x, y in r] for r in fill.rings_of(s)]}
     else:
         geom = {"points": [[round(p[0], 3), round(p[1], 3), round(p[2], 3)] for p in s.points]}
     d = {"index": index, "tool": s.tool, "kind": s.kind, "color": s.color,
@@ -245,7 +250,7 @@ def stroke_from_dict(d):
     if not isinstance(d, dict):
         raise InvalidStrokeError("a stroke must be a dict, got %r" % (d,))
     known = {"tool", "points", "bezier", "color", "size", "opacity", "layer", "profile",
-             "heads"}
+             "heads", "rings"}
     extra = set(d) - known
     if extra:
         raise InvalidStrokeError("unknown stroke field(s): %s" % ", ".join(sorted(extra)))
@@ -258,7 +263,7 @@ def stroke_from_dict(d):
     if not isinstance(color, str) or not _COLOR.match(color):
         raise InvalidStrokeError("color must be '#rrggbb', got %r" % (color,))
     try:
-        size = _num(d.get("size", t["size"]), "size", 0.01, 200.0)
+        size = _num(d.get("size", t["size"]), "size", 0.0 if tool == "fill" else 0.01, 200.0)
         opacity = _num(d.get("opacity", t["opacity"]), "opacity", 0.0, 1.0)
     except InvalidArgumentError as exc:
         raise InvalidStrokeError(str(exc))
@@ -271,7 +276,20 @@ def stroke_from_dict(d):
         raise InvalidStrokeError("layer must be one of %s, got %r"
                                  % (", ".join(model.ERASABLE_LAYERS), layer))
     params = None
-    if t["kind"] == "vector":
+    if "rings" in d and t["kind"] != "fill":
+        raise InvalidStrokeError("'rings' is for fill strokes")
+    if t["kind"] == "fill":
+        if set(d) & {"points", "bezier", "profile", "heads"}:
+            raise InvalidStrokeError("a fill stroke has 'rings' only")
+        rings = d.get("rings")
+        if not isinstance(rings, (list, tuple)) or not rings:
+            raise InvalidStrokeError("'rings' must be a non-empty list of outlines")
+        pts = []
+        for i, ring in enumerate(rings):
+            if not isinstance(ring, (list, tuple)) or len(ring) < 3:
+                raise InvalidStrokeError("ring %d needs at least 3 points" % i)
+            pts.extend(_point(p, j, False) + (float(i),) for j, p in enumerate(ring))
+    elif t["kind"] == "vector":
         if ("points" in d) == ("bezier" in d):
             raise InvalidStrokeError("a %s stroke needs either 'points' or 'bezier'" % tool)
         if "bezier" in d:
@@ -869,6 +887,47 @@ def delete_text(sheet, text_id, doc=None):
     return get_sheet(sheet, doc)
 
 
+def fill_area(sheet, x_mm, y_mm, color=None, opacity=None, tolerance=0.1, gap_mm=1.5,
+              boundaries="all", doc=None):
+    """Paint bucket: fill the area of the sheet around (x_mm, y_mm), closed
+    by what the sheet shows (boundaries "all": strokes, texts, pictures and
+    the 3D guide; "drawing": strokes and texts only). tolerance (0..1):
+    colour difference still filled; gap_mm: openings smaller than this are
+    closed. The fill is a stroke of tool "fill" on the marker layer.
+    Returns its stroke (list_strokes form), or None when nothing was
+    filled (point on a line)."""
+    from .render import compositor, fill
+    obj = _sheet(sheet, doc)
+    t = model.TOOLS["fill"]
+    color = t["color"] if color is None else color
+    if not isinstance(color, str) or not _COLOR.match(color):
+        raise InvalidArgumentError("color must be '#rrggbb', got %r" % (color,))
+    opacity = _num(t["opacity"] if opacity is None else opacity, "opacity", 0.0, 1.0)
+    tolerance = _num(tolerance, "tolerance", 0.0, 1.0)
+    gap_mm = _num(gap_mm, "gap_mm", 0.0, 50.0)
+    if boundaries not in ("all", "drawing"):
+        raise InvalidArgumentError("boundaries must be 'all' or 'drawing', got %r"
+                                   % (boundaries,))
+    from . import sheet as sheet_mod
+    data = sheet_mod.sheet_data(obj)
+    x, y = _num(x_mm, "x_mm"), _num(y_mm, "y_mm")
+    if not (0 <= x < data.width and 0 <= y < data.height):
+        raise InvalidArgumentError("the point is outside the sheet")
+    _ensure_qt()
+    comp = compositor.Compositor(data, underlay=True)
+    pts = fill.fill_points(comp.reference(drawing_only=boundaries == "drawing"), x, y,
+                           comp.scale, tolerance, gap_mm)
+    if not pts:
+        return None
+    stroke = model.Stroke("fill", color.lower(), 0.0, opacity, t["layer"], pts)
+
+    def change(d):
+        d.strokes.append(stroke)
+        return len(d.strokes) - 1
+    index = _edit(obj, None, tr("Edit sketch sheet"), change)
+    return _stroke_out(index, stroke)
+
+
 # ----------------------------------------------------------------------
 #  3D view capture (GUI)
 # ----------------------------------------------------------------------
@@ -883,7 +942,8 @@ def capture_3d_view(doc=None, width_px=None, height_px=None, background="current
     camera plane at the focal distance and scales it so it lies exactly on
     the captured view (true scale there); "plane" puts it on XZ, scale 1.
     fill (target sheet): the picture fills the sheet instead of fitting
-    with a margin.
+    with a margin; it is the sheet's background picture (under the other
+    pictures, replaced by set_background).
     Returns {"sheet": metadata, "image": element, "camera": camera}."""
     from . import capture
     capture.require_gui()
@@ -918,7 +978,11 @@ def capture_3d_view(doc=None, width_px=None, height_px=None, background="current
 
         def change(data):
             e = image_element(data, img, None, camera=camera, margin=0.0 if fill else 0.05)
-            data.elements.append(e)
+            if fill:                    # the background picture: at the bottom
+                e.extra["background"] = True
+                data.elements.insert(0, e)
+            else:
+                data.elements.append(e)
             temps.append(data.files[e.file])
             return e
         try:
@@ -1070,6 +1134,37 @@ def set_scale(sheet, scale=None, segment=None, length_mm=None, doc=None):
     return _edit(sheet, doc, tr("Edit sketch sheet"), change)
 
 
+BACKGROUNDS = ("guide_edges", "guide_wireframe", "guide_shaded", "picture", "none")
+
+
+def set_background(sheet, background, hide_sheets=True, doc=None):
+    """Change the background of a sheet, as chosen in the New sheet
+    dialog: "guide_edges" / "guide_wireframe" / "guide_shaded" (3D guide,
+    GUI), "picture" (capture of the 3D view filling the sheet, GUI) or
+    "none". The former guide and background picture are removed; strokes,
+    texts and other pictures stay. Returns the metadata."""
+    if background not in BACKGROUNDS:
+        raise InvalidArgumentError("background must be one of %s, got %r"
+                                   % (", ".join(BACKGROUNDS), background))
+    obj = _sheet(sheet, doc)
+    if background != "none":
+        from . import capture
+        capture.require_gui()
+
+    def change(data):
+        data.elements = [e for e in data.elements
+                         if not (getattr(e, "kind", None) == "image"
+                                 and e.extra.get("background"))]
+        data.underlay = None
+        data.files.pop(model.SheetData.UNDERLAY_FILE, None)
+    _edit(obj, None, tr("Change background"), change)
+    if background.startswith("guide_"):
+        capture_underlay(obj, style=background[6:], hide_sheets=hide_sheets)
+    elif background == "picture":
+        capture_3d_view(obj.Document, hide_sheets=hide_sheets, target_sheet=obj, fill=True)
+    return _sheet_info(obj)
+
+
 def clear_underlay(sheet, doc=None):
     """Remove the 3D view guide of a sheet."""
     def change(data):
@@ -1150,7 +1245,8 @@ PUBLIC = ["list_sheets", "create_sheet", "get_sheet", "regenerate", "set_paper",
           "delete_image_element", "capture_3d_view", "restore_image_view", "capture_underlay",
           "refresh_underlay", "clear_underlay", "set_scale", "resize_sheet", "sheets_visible",
           "set_sheets_visible", "create_sheet_on_face", "add_text", "list_texts",
-          "edit_text", "delete_text", "render_png", "export_png", "export_pdf", "describe"]
+          "edit_text", "delete_text", "fill_area", "set_background", "render_png",
+          "export_png", "export_pdf", "describe"]
 
 GUI_ONLY = ["capture_3d_view", "restore_image_view", "capture_underlay", "refresh_underlay"]
 

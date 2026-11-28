@@ -54,6 +54,7 @@ BOARD_TOOLS = [
     ("line", "Line.svg", QtCore.Qt.Key_L),
     ("spline", "Spline.svg", QtCore.Qt.Key_S),
     ("arrow", "Arrow.svg", QtCore.Qt.Key_A),
+    ("fill", "Fill.svg", QtCore.Qt.Key_B),
     ("shape", "ShapeCircle.svg", QtCore.Qt.Key_O),
     ("text", "Text.svg", QtCore.Qt.Key_T),
     ("eraser", "Eraser.svg", QtCore.Qt.Key_E),
@@ -124,6 +125,7 @@ def default_settings():
                    "bold": False, "italic": False, "align": "left", "frame": False,
                    "background": False, "leader": False, "w": 0.0}
     out["shape"] = {"kind": "circle", "hand": True}
+    out["fill"].update({"tolerance": 10, "gap": 1.5, "sample": "all"})
     return out
 
 
@@ -692,6 +694,10 @@ class SheetCanvas(QtWidgets.QWidget):
             if geom.distance_to_polyline(brushes.stroke_polyline(s), x, y) \
                     <= max(s.size / 2.0, tol):
                 return s
+            if s.kind == "fill":
+                from ..render import fill
+                if fill.contains(s, x, y):
+                    return s
         return None
 
     # ------------------------------------------------------------------
@@ -1033,8 +1039,8 @@ class LayersPanel(QtWidgets.QWidget):
         for key, label, _color in model.PAPERS:
             self.paper.addItem(tr_data(label), key)
         self.paper.setCurrentIndex(max(0, self.paper.findData(sheet.paper)))
-        self.paper.currentIndexChanged.connect(
-            lambda _i: canvas.set_paper(self.paper.currentData()))
+        self.paper.currentIndexChanged.connect(self._paper_picked)
+        canvas.sheetEdited.connect(self._sync_paper)
         gl.addWidget(self.paper)
         lay.addWidget(g)
 
@@ -1065,6 +1071,20 @@ class LayersPanel(QtWidgets.QWidget):
             row += 1
         lay.addWidget(g)
         lay.addStretch(1)
+
+    def _paper_picked(self, _index):
+        if self.paper.currentData() != self.canvas.sheet.paper:
+            self.canvas.set_paper(self.paper.currentData())
+
+    def _sync_paper(self):
+        try:
+            i = max(0, self.paper.findData(self.canvas.sheet.paper))
+            if i != self.paper.currentIndex():
+                self.paper.blockSignals(True)
+                self.paper.setCurrentIndex(i)
+                self.paper.blockSignals(False)
+        except RuntimeError:        # widget already deleted
+            pass
 
 
 # ----------------------------------------------------------------------
@@ -1300,10 +1320,10 @@ class SheetBoard(QtWidgets.QWidget):
         a = tb.addAction(QtGui.QIcon(icon("Capture3D.svg")), tr("Capture 3D view"))
         a.setToolTip(tr("Put a picture of the document's 3D view on the sheet, to draw on it"))
         a.triggered.connect(self.capture_3d)
-        a = tb.addAction(QtGui.QIcon(icon("Guide3D.svg")), tr("3D guide…"))
-        a.setToolTip(tr("Trace over the model: a true-size view along the sheet's normal, "
-                        "under the strokes, never exported"))
-        a.triggered.connect(self.guide_3d)
+        a = tb.addAction(QtGui.QIcon(icon("Guide3D.svg")), tr("Background…"))
+        a.setToolTip(tr("Paper and background of the sheet: 3D guide to trace over the "
+                        "model (never exported), capture of the 3D view, or none"))
+        a.triggered.connect(self.background)
         if self.on_apply is not None:
             a = tb.addAction(tr("Sheet size…"))
             a.setToolTip(tr("Enlarge the sheet on one side or another; the drawing keeps "
@@ -1377,6 +1397,7 @@ class SheetBoard(QtWidgets.QWidget):
             self.text_bridge.refresh()
         for w in (self.color_btn, self.swatches, self.size_spin):
             w.setEnabled(not editing_nothing and not image)
+        self.size_spin.setEnabled(self.size_spin.isEnabled() and c.tool != "fill")
 
     def _sync_status(self):
         s = self.sheet
@@ -1408,9 +1429,9 @@ class SheetBoard(QtWidgets.QWidget):
     def show_panel(self):
         self.set_panel_visible(True)
 
-    def guide_3d(self):
+    def background(self):
         from .. import panels, qml_host
-        qml_host.run_dialog(panels.guide_model(self), parent=self)
+        qml_host.run_dialog(panels.background_model(self), parent=self)
 
     def resize_sheet(self):
         """Sheet size panel; the change goes through the document (board

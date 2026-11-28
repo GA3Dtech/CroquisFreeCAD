@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-28
+
+### Added
+- Fill tool (`B`): a paint bucket. Click inside an area closed by the
+  drawing and it is filled under the lines, multiplied like a marker. The
+  area is found on what the board shows (the 3D guide too: fill a face of
+  the model) or on the drawing alone, with a colour tolerance and small
+  gaps closed. The fill is stored as outlines in mm, so it stays sharp at
+  any resolution and in the PDF, and the erasers work on it. API 1.11.0:
+  `fill_area`, and `"fill"` strokes with `"rings"`.
+- *Background…* on the board (formerly *3D guide…*) changes the paper and
+  the background afterwards, with the choices of the New sheet dialog: 3D
+  guide (edges, wireframe, shaded), capture of the 3D view, or none. The
+  previous background picture or guide is replaced. API: `set_background`.
+
+### Changed
+- CI: FreeCAD 26.3rc3 and the weekly 2026.11.25 development build.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added

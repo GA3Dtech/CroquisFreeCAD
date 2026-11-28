@@ -25,7 +25,7 @@ hand twice. The models call api.py; they hold no drawing logic.
     tool_options_model(canvas)  options of the active tool on the board
     image_model(canvas)         properties of the selected picture
     capture_model(doc, board)   "Capture 3D view" dialog
-    guide_model(board)          "3D view guide" dialog of the board
+    background_model(board)     "Background" dialog of the board (paper, guide)
     text_model(canvas)          text box settings (selected box, or new ones)
 """
 
@@ -78,12 +78,9 @@ class NewSheetModel(PanelModel):
                   tip=tr("Camera orientation: the sheet lies on the 3D view, at the right "
                          "scale where the camera focuses")),
             Param("background", tr("Background:"), "choice", *field("background"),
-                  options=[("guide_edges", tr("3D guide: black edges on white")),
-                           ("guide_wireframe", tr("3D guide: wireframe")),
-                           ("guide_shaded", tr("3D guide: shaded")),
-                           ("picture", tr("Capture of the 3D view")), ("none", tr("None"))],
-                  tip=tr("The guide can be shown, hidden or captured again at any time "
-                         "(layer panel, 3D guide button)")),
+                  options=background_options(),
+                  tip=tr("Paper and background can be changed at any time (Background "
+                         "button of the board)")),
         ]
         # unknown stored preferences fall back on the first option
         for p in params[1:]:
@@ -189,6 +186,9 @@ def tool_options_model(canvas):
         if tool == "edit":
             return tr("Click a line or spline stroke, then drag its points or the stroke "
                       "itself. Delete removes it.")
+        if tool == "fill":
+            return tr("Click inside an area closed by the drawing: it is filled under the "
+                      "lines, like a marker. Raise the gap closing if the fill leaks out.")
         if tool == "scale":
             return tr("Drag over something of known size, then type its real length: the "
                       "sheet takes the right size in 3D. Shift: angle in 15° steps.")
@@ -223,6 +223,18 @@ def tool_options_model(canvas):
               lambda: c.tool_settings["shape"]["hand"],
               lambda v: c.tool_settings["shape"].__setitem__("hand", bool(v)),
               visible=lambda: c.tool == "shape"),
+        Param("fill_tolerance", tr("Colour tolerance:"), "int", *option("fill", "tolerance"),
+              min=0, max=100, step=5, unit="%",
+              tip=tr("How far a colour may differ from the one under the click and still be "
+                     "filled"), visible=lambda: c.tool == "fill"),
+        Param("fill_gap", tr("Close gaps up to:"), "number", *option("fill", "gap"),
+              min=0, max=10, step=0.2, decimals=1, unit="mm",
+              tip=tr("Openings of the line work smaller than this do not let the fill out"),
+              visible=lambda: c.tool == "fill"),
+        Param("fill_sample", tr("Boundaries:"), "choice", *option("fill", "sample"),
+              options=[("all", tr("Everything shown (3D guide, pictures)")),
+                       ("drawing", tr("The drawing only"))],
+              visible=lambda: c.tool == "fill"),
         Param("eraser_mode", tr("Eraser:"), "choice", *option("eraser", "mode"),
               options=[("soft", tr("Soft (pixels)")), ("strokes", tr("Whole strokes"))],
               visible=lambda: c.tool == "eraser"),
@@ -390,52 +402,105 @@ def capture_model(doc, board=None):
 
 
 # ----------------------------------------------------------------------
-#  3D view guide (underlay) of the board
+#  Background of the board's sheet (paper, 3D guide, picture)
 # ----------------------------------------------------------------------
-class GuideModel(PanelModel):
-    """The board's 3D view guide: a view along the sheet's normal, framed
-    on the sheet in true size, drawn under the strokes and never exported.
-    OK captures it; 'Remove the guide' clears it."""
+
+
+def background_options():
+    """Background choices, shared by the New sheet and Background dialogs."""
+    return [("guide_edges", tr("3D guide: black edges on white")),
+            ("guide_wireframe", tr("3D guide: wireframe")),
+            ("guide_shaded", tr("3D guide: shaded")),
+            ("picture", tr("Capture of the 3D view")), ("none", tr("None"))]
+
+
+def background_of(sheet):
+    """Background key of a SheetData: its 3D guide, else its background
+    picture (a capture filling the sheet), else "none"."""
+    if sheet.underlay is not None:
+        return "guide_" + sheet.underlay.get("style", "edges")
+    if background_pictures(sheet):
+        return "picture"
+    return "none"
+
+
+def background_pictures(sheet):
+    return [e for e in sheet.elements
+            if getattr(e, "kind", None) == "image" and e.extra.get("background")]
+
+
+class BackgroundModel(PanelModel):
+    """Paper and background of the board's sheet, changed at any time with
+    the choices of the New sheet dialog: a 3D guide (the model seen along
+    the sheet's normal, true size, under the strokes, never exported), a
+    capture of the 3D view filling the sheet (a picture, exported), or
+    nothing. OK applies; the guide is captured again even if unchanged."""
 
     def __init__(self, board):
         self.board = board
-        current = board.sheet.underlay or {}
-        self.v = {"style": current.get("style", "edges"),
+        sheet = board.sheet
+        current = sheet.underlay or {}
+        self.initial = background_of(sheet)
+        self.v = {"paper": sheet.paper, "background": self.initial,
                   "hide": current.get("hide_sheets", True)}
 
         def field(name):
             return (lambda: self.v[name]), (lambda value: self.v.__setitem__(name, value))
         params = [
-            Param("style", tr("Style:"), "choice", *field("style"),
-                  options=[("edges", tr("Edges (black on white)")),
-                           ("wireframe", tr("Wireframe")), ("shaded", tr("Shaded"))]),
-            Param("hide", tr("Hide the other sketch sheets"), "bool", *field("hide")),
+            Param("paper", tr("Paper:"), "choice", *field("paper"),
+                  options=[(k, tr_data(label)) for k, label, _c in model.PAPERS]),
+            Param("background", tr("Background:"), "choice", *field("background"),
+                  options=background_options()),
+            Param("hide", tr("Hide the other sketch sheets"), "bool", *field("hide"),
+                  visible=lambda: self.v["background"] != "none"),
         ]
-        actions = [Action("clear", tr("Remove the guide"), self.clear)]
-        PanelModel.__init__(self, tr("3D view guide"), params, actions,
-                            hint=tr("The model seen along the sheet's normal, in true size: "
-                                    "trace over it. Never in the 3D image nor the exports; "
-                                    "its opacity is in the layer panel."))
-
-    def clear(self):
-        self.board.canvas.set_guide(None, None)
-        return "close"
+        PanelModel.__init__(self, tr("Background"), params,
+                            hint=tr("3D guide: the model seen along the sheet's normal, in "
+                                    "true size, to trace over; never in the 3D image nor the "
+                                    "exports, its opacity is in the layer panel. Capture: a "
+                                    "picture of the 3D view as it is now, filling the sheet."))
 
     def accept(self):
-        from . import capture
+        from . import api, capture
+        from .canvas import undo
+        b = self.board
+        c = b.canvas
+        bg = self.v["background"]
         try:
-            c = self.board.canvas
-            obj = c.document().getObject(self.board.sheet_name)
-            img, settings = capture.capture_plane(obj, c.sheet, self.v["style"], self.v["hide"])
+            if self.v["paper"] != c.sheet.paper:
+                c.set_paper(self.v["paper"])
+            if bg == self.initial and not bg.startswith("guide_"):
+                return True
+            obj = c.document().getObject(b.sheet_name)
+            guide = picture = None
+            if bg.startswith("guide_"):
+                guide = capture.capture_plane(obj, c.sheet, bg[6:], self.v["hide"])
+            elif bg == "picture":
+                img, camera = capture.capture(c.document(), hide_sheets=self.v["hide"])
+                picture = api.image_element(c.sheet, img, None, camera=camera, margin=0.0)
+                picture.extra["background"] = True
         except Exception as exc:
             self.error = str(exc)
             return False
-        self.board.canvas.set_guide(img, settings)
+        old = background_pictures(c.sheet)
+        if old or picture is not None:
+            c.undo_stack.beginMacro(tr("Change background"))
+            try:
+                if old:
+                    c.undo_stack.push(undo.RemoveElements(c, old))
+                if picture is not None:
+                    c.undo_stack.push(undo.AddElement(c, picture, index=0))
+            finally:
+                c.undo_stack.endMacro()
+        if guide is not None:
+            c.set_guide(*guide)
+        elif c.sheet.underlay is not None:
+            c.set_guide(None, None)
         return True
 
 
-def guide_model(board):
-    return GuideModel(board)
+def background_model(board):
+    return BackgroundModel(board)
 
 
 class ResizeModel(PanelModel):

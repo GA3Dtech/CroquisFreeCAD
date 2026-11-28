@@ -49,7 +49,7 @@ from freecad.croquis import api
 | `delete_image_element(sheet, image_id, doc=None)` | metadata |
 | `export_pdf(sheets, path, dpi=300, doc=None)` | path — one sheet or a list, a page per sheet; vector strokes and texts as vectors, the rest as pictures at `dpi`; the guide is never exported |
 | `sheets_visible(doc=None)` / `set_sheets_visible(doc=None, visible=None)` | `True` / `False` / `None` (mixed) / number of sheets changed (`None` toggles) |
-| `capture_3d_view(doc=None, width_px=None, height_px=None, background="current", hide_sheets=True, target_sheet=None, factor=1.0)` | **GUI.** `{"sheet", "image", "camera"}` — picture of the document's 3D view on a new sheet (or `target_sheet`), camera kept |
+| `capture_3d_view(doc=None, width_px=None, height_px=None, background="current", hide_sheets=True, target_sheet=None, factor=1.0, align="camera", fill=False)` | **GUI.** `{"sheet", "image", "camera"}` — picture of the document's 3D view on a new sheet (or `target_sheet`), camera kept; `fill`: it fills the target sheet as its background picture |
 | `restore_image_view(sheet, image_id, doc=None)` | **GUI.** the camera; puts the 3D view back where the picture was captured |
 | `add_text(sheet, text, x_mm, y_mm, width_mm=None, size_mm=5.0, color="#1b1b1d", font="Sans Serif", bold=False, italic=False, align="left", frame=False, background=False, leader_to=None, layer="lines", doc=None)` | the text element (`h` computed); `leader_to` [x, y] adds a callout arrow |
 | `list_texts(sheet, doc=None)` / `edit_text(sheet, text_id, doc=None, **changes)` / `delete_text(sheet, text_id, doc=None)` | elements / element / metadata |
@@ -58,6 +58,8 @@ from freecad.croquis import api
 | `capture_underlay(sheet, mode="plane", style="edges", opacity=0.4, hide_sheets=True, doc=None)` | **GUI.** metadata — 3D view guide along the sheet's normal, true size, never exported (`style`: edges, wireframe, shaded) |
 | `refresh_underlay(sheet, doc=None)` | **GUI.** metadata — captured again with the stored settings |
 | `clear_underlay(sheet, doc=None)` | metadata |
+| `set_background(sheet, background, hide_sheets=True, doc=None)` | metadata — background changed afterwards, as in the New sheet dialog: `guide_edges`, `guide_wireframe`, `guide_shaded` (3D guide, **GUI**), `picture` (capture of the 3D view filling the sheet, **GUI**) or `none`; the former guide and background picture go, the rest stays |
+| `fill_area(sheet, x_mm, y_mm, color=None, opacity=None, tolerance=0.1, gap_mm=1.5, boundaries="all", doc=None)` | the fill stroke (stroke format), or `None` — paint bucket: fills the area around the point, closed by what the sheet shows (`boundaries="drawing"`: strokes and texts only), colours within `tolerance` (0..1), openings smaller than `gap_mm` closed; on the marker layer |
 | `render_png(sheet, path=None, include_underlay=False, dpi=None, doc=None)` | path of the PNG (temporary file when `path` is `None`); the document is not changed |
 | `export_png(sheet, path, dpi=None, doc=None)` | path |
 | `describe()` | API version, functions, tools, layers, formats, papers, planes |
@@ -72,12 +74,13 @@ construction marker lines highlights`; strokes go on `construction`,
 ## Stroke format
 
 ```json
-{"tool": "pencil | grease | marker | highlight | eraser | line | spline | arrow",
+{"tool": "pencil | grease | marker | highlight | eraser | line | spline | arrow | fill",
  "points": [[x, y, pressure], ...],
  "bezier": [[x, y], ...],
  "color": "#rrggbb", "size": 1.2, "opacity": 0.9, "layer": "lines",
  "profile": {"peak": 0.45, "tin": 1.0, "tout": 1.0},
- "heads": {"start": false, "end": true, "style": "open | filled | dot", "size": 0}}
+ "heads": {"start": false, "end": true, "style": "open | filled | dot", "size": 0},
+ "rings": [[[x, y], ...], ...]}
 ```
 
 `heads` is for arrows only (`size` in mm, 0 = from the width).
@@ -90,6 +93,9 @@ construction marker lines highlights`; strokes go on `construction`,
   `size` is the maximum width; `profile` sets where the stroke is widest
   (`peak`) and how pointed its start (`tin`) and end (`tout`) are
   (0 blunt, 1 pointed).
+- `fill`: `rings` only, the outlines of the filled area in mm (at least 3
+  points each), filled with the even-odd rule (an inner ring is a hole);
+  `fill_area` computes them.
 - Missing optional fields take the tool defaults (`describe()["tools"]`).
 - Unknown fields, out-of-range values, wrong point counts or wrong layers
   raise `InvalidStrokeError` (the message names the stroke and the field).

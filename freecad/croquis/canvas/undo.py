@@ -136,13 +136,18 @@ class ReplaceStroke(QUndoCommand):
 #  Elements (images...)
 # ----------------------------------------------------------------------
 class AddElement(QUndoCommand):
-    def __init__(self, canvas, element, text=None):
+    def __init__(self, canvas, element, text=None, index=None):
         QUndoCommand.__init__(self, text or tr("Add image"))
         self.canvas = canvas
         self.element = element
+        self.index = index      # None: on top
 
     def redo(self):
-        self.canvas.sheet.elements.append(self.element)
+        els = self.canvas.sheet.elements
+        if self.index is None:
+            els.append(self.element)
+        else:
+            els.insert(min(self.index, len(els)), self.element)
         self.canvas.sheet_changed(self.canvas.compositor.refresh_elements([self.element]))
 
     def undo(self):
