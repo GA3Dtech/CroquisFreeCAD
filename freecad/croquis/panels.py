@@ -220,9 +220,8 @@ def tool_options_model(canvas):
                        ("rect", tr("Rectangle")), ("arc", tr("Arc"))],
               visible=lambda: c.tool == "shape"),
         Param("shape_hand", tr("Hand-drawn look"), "bool",
-              lambda: c.tool_settings["shape"]["hand"],
-              lambda v: c.tool_settings["shape"].__setitem__("hand", bool(v)),
-              visible=lambda: c.tool == "shape"),
+              c.shape_hand, c.set_shape_hand,
+              visible=lambda: c.tool == "shape" or c.selected_shape() is not None),
         Param("fill_tolerance", tr("Colour tolerance:"), "int", *option("fill", "tolerance"),
               min=0, max=100, step=5, unit="%",
               tip=tr("How far a colour may differ from the one under the click and still be "

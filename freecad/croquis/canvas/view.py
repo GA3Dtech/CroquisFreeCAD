@@ -422,6 +422,29 @@ class SheetCanvas(QtWidgets.QWidget):
         """Stroke parameter that is not a number (arrow heads...)."""
         self._set(name, value)
 
+    def selected_shape(self):
+        """The selected styled shape stroke (edit tool), or None."""
+        sel = self.selection()
+        params = getattr(sel, "params", None)
+        return sel if isinstance(params, dict) and params.get("shape") else None
+
+    def shape_hand(self):
+        sel = self.selected_shape()
+        if sel is not None:
+            return bool(sel.params["shape"].get("hand"))
+        return bool(self.tool_settings["shape"]["hand"])
+
+    def set_shape_hand(self, value):
+        """Hand-drawn look of the next shapes, and of the selected one."""
+        value = bool(value)
+        self.tool_settings["shape"]["hand"] = value
+        sel = self.selected_shape()
+        if sel is not None and bool(sel.params["shape"].get("hand")) != value:
+            shape = dict(sel.params["shape"])
+            shape["hand"] = value
+            self.undo_stack.push(undo.ReplaceStroke(self, sel, tools.reshape(sel, shape)))
+            self.settingsChanged.emit()
+
     def set_option(self, name, value):
         """Tool option that is not a stroke property (spline mode, eraser
         mode and target)."""

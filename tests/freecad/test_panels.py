@@ -77,6 +77,15 @@ class FakeCanvas(object):
         self.tool_settings[self.tool][name] = value
         self.calls.append(("param", name, value))
 
+    def selected_shape(self):
+        return None
+
+    def shape_hand(self):
+        return self.tool_settings["shape"]["hand"]
+
+    def set_shape_hand(self, value):
+        self.tool_settings["shape"]["hand"] = bool(value)
+
 
 def test_tool_options_follow_the_tool():
     pytest.importorskip("FreeCAD")

@@ -125,6 +125,39 @@ def test_edit_tool_reshapes_shapes(board, brush):
     assert c.sheet.strokes[-1].params["shape"] == rect.params["shape"]
 
 
+def test_hand_drawn_look_switch(board):
+    """The panel switch sets the next shapes and, with the edit tool, the
+    selected one (one undo step)."""
+    QtCore, _g, _w, _t = qt()
+    _obj, b = board
+    c = b.canvas
+    c.set_tool("spline")
+    b.choose_shape("circle")
+    process()
+    b.options_bridge.setValue("shape_hand", False)
+    assert c.tool_settings["shape"]["hand"] is False
+    a, z = c.to_widget((30, 30)), c.to_widget((90, 90))
+    drag(c, [(a.x(), a.y()), (z.x(), z.y())])
+    plain = c.sheet.strokes[-1]
+    assert plain.params["shape"]["hand"] is False
+    c.set_tool("edit")
+    top = c.to_widget((60, 30))
+    drag(c, [(top.x(), top.y()), (top.x(), top.y())])
+    assert c.selection() is plain and c.shape_hand() is False
+    process()
+    b.options_bridge.setValue("shape_hand", True)        # applies to the selected circle
+    rough = c.sheet.strokes[-1]
+    assert rough is not plain and rough.params["shape"]["hand"] is True
+    assert len(rough.points) > len(plain.points)        # overshoot past the start
+    assert c.selection() is rough
+    b.options_bridge.setValue("shape_hand", False)
+    assert c.sheet.strokes[-1].params["shape"]["hand"] is False
+    key(c, QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier)
+    assert c.sheet.strokes[-1].params["shape"]["hand"] is True
+    key(c, QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier)
+    assert c.sheet.strokes[-1] is plain
+
+
 def test_arc_ends_editable(board):
     _obj, b = board
     c = b.canvas
