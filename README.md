@@ -27,6 +27,10 @@ A step-by-step, illustrated walkthrough is in the
 present the workbench:
 
 - Video: [Croquis for FreeCAD, presentation](https://youtu.be/Lvr3ZJKL0-Y)
+
+  > **Note:** the original video is in French. On YouTube, turn on
+  > subtitles and choose *Settings > Subtitles > Auto-translate* to read
+  > them in your language.
 - Article: [CroquisFreeCAD, a sketching workbench](https://memovideo.ga3d.tech/blog/articles/croquisfreecad-atelier-croquis-ga3d/)
 
 Screenshots show the French interface; the workbench follows the FreeCAD
