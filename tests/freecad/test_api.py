@@ -400,6 +400,14 @@ def test_fill_area(doc, sheet):
                           doc=doc)
     assert api.list_strokes(name, doc=doc)[res["indices"][0]]["rings"] == st["rings"]
     assert pixel()[0] < red[0] - 40                         # the blue fill multiplies on it
+    see = api.fill_area(name, 80, 60, color="#30c03080", opacity=0.5, doc=doc)
+    assert see["color"] == "#30c030" and see["opacity"] == pytest.approx(0.5 * 128 / 255, abs=1e-3)
+    res = api.add_strokes(name, [{"tool": "pencil", "points": [[5, 5], [9, 9]],
+                                  "color": "#112233CC", "opacity": 1.0}], doc=doc)
+    s = api.list_strokes(name, doc=doc)[res["indices"][0]]
+    assert s["color"] == "#112233" and s["opacity"] == pytest.approx(0.8, abs=1e-3)
+    with pytest.raises(errors.InvalidArgumentError):
+        api.fill_area(name, 80, 60, color="#12345", doc=doc)
     with pytest.raises(errors.InvalidArgumentError):
         api.fill_area(name, 500, 60, doc=doc)
     with pytest.raises(errors.InvalidArgumentError):

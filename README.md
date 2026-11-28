@@ -96,7 +96,7 @@ picture.
 | `O` | Shapes | (of the drawing tool) | Circle, ellipse, rectangle or arc from one drop-down button (the last shape is kept): drag to draw, `Shift` for circle / square / half circle, `Esc` cancels; drawn with the last drawing tool, slightly hand-drawn; reshape it with `V` (corners, arc ends and radius, move). |
 | `T` | Text box | Lines | Click to write (Escape or a click elsewhere validates, double-click to edit); font, size, bold, italic, colour, alignment, wrap width, frame, white background and callout arrow in the text panel; with `V`, drag the box, its width handle or the callout tip. |
 | `K` | Scale | – | Drag over something of known size and type its real length: the sheet takes the right size in 3D (shown as "3D scale 1:n"). |
-| `B` | Fill | Marker | Click inside an area closed by the drawing: it is filled under the lines, multiplied like a marker. Colour tolerance, closing of small gaps, and boundaries (everything shown, 3D guide included, or the drawing only) in the tool options. Undo and erasers work on it. |
+| `B` | Fill | Marker | Click inside an area closed by the drawing: it is filled under the lines, multiplied like a marker; pick a see-through colour (alpha in the colour dialog, or the opacity box) for a light wash. Colour tolerance, closing of small gaps, and boundaries (everything shown, 3D guide included, or the drawing only) in the tool options. Undo and erasers work on it. |
 | `E` | Eraser | All or one | *Soft* removes pixels; *Whole strokes* deletes every stroke it touches. |
 | `V` | Edit vector strokes | – | Click a line or spline: drag its anchors, handles or the whole stroke; colour, size, opacity and width profile apply to it; `Delete` removes it. |
 

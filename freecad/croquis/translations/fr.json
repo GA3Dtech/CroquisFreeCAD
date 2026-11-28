@@ -254,6 +254,7 @@
   "Rectangle (Shift: square)": "Rectangle (Maj : carré)",
   "Stroke colour": "Couleur du trait",
   "Erase every stroke of the sheet? (Undo brings them back.)": "Effacer tous les traits de la planche ? (Annuler les fait revenir.)",
+  "Colour": "Couleur",
   "Layer opacity": "Opacité du calque",
   "Sheet size…": "Taille de la feuille…",
   "Enlarge the sheet on one side or another; the drawing keeps its place": "Agrandir la feuille d'un côté ou de l'autre ; le dessin garde sa place",

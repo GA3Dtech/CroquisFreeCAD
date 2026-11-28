@@ -96,6 +96,8 @@ construction marker lines highlights`; strokes go on `construction`,
 - `fill`: `rings` only, the outlines of the filled area in mm (at least 3
   points each), filled with the even-odd rule (an inner ring is a hole);
   `fill_area` computes them.
+- `color` may carry a transparency, `#rrggbbaa`: the alpha multiplies
+  `opacity` (stored as `#rrggbb` + opacity). `fill_area` accepts it too.
 - Missing optional fields take the tool defaults (`describe()["tools"]`).
 - Unknown fields, out-of-range values, wrong point counts or wrong layers
   raise `InvalidStrokeError` (the message names the stroke and the field).

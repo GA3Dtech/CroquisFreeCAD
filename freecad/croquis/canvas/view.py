@@ -388,6 +388,25 @@ class SheetCanvas(QtWidgets.QWidget):
     def set_color(self, color):
         self._set("color", color)
 
+    def set_color_alpha(self, color, alpha):
+        """Colour and opacity at once (colour dialog with transparency):
+        one undo step on a selected stroke."""
+        alpha = min(max(float(alpha), 0.01), 1.0)
+        cur = self.current()
+        changes = [(n, v) for n, v in (("color", color), ("opacity", alpha))
+                   if (cur.get(n) != v if n == "color" else abs(cur.get(n, 1.0) - v) > 1e-3)]
+        if not changes:
+            return
+        macro = self.selection() is not None and len(changes) > 1
+        if macro:
+            self.undo_stack.beginMacro(tr("Colour"))
+        try:
+            for n, v in changes:
+                self._set(n, v)
+        finally:
+            if macro:
+                self.undo_stack.endMacro()
+
     def set_size(self, size):
         size = min(max(float(size), SIZE_MIN), SIZE_MAX)
         if abs(size - self.current()["size"]) > 1e-9:
@@ -947,10 +966,20 @@ class SheetCanvas(QtWidgets.QWidget):
 # ----------------------------------------------------------------------
 #  Colour swatches
 # ----------------------------------------------------------------------
-def color_icon(color, size=16):
+def color_icon(color, size=16, opacity=1.0):
+    """Colour square; a see-through colour shows a checkerboard under it."""
     pix = QtGui.QPixmap(size, size)
-    pix.fill(QtGui.QColor(color))
+    pix.fill(QtGui.QColor(255, 255, 255))
     p = QtGui.QPainter(pix)
+    if opacity < 0.999:
+        k = max(2, size // 4)
+        for y in range(0, size, k):
+            for x in range(0, size, k):
+                if (x // k + y // k) % 2:
+                    p.fillRect(x, y, k, k, QtGui.QColor(190, 190, 190))
+    c = QtGui.QColor(color)
+    c.setAlphaF(max(0.0, min(1.0, float(opacity))))
+    p.fillRect(0, 0, size, size, c)
     p.setPen(QtGui.QColor(60, 60, 60))
     p.drawRect(0, 0, size - 1, size - 1)
     p.end()
@@ -1380,7 +1409,7 @@ class SheetBoard(QtWidgets.QWidget):
         self.swatch_action.setVisible(not erasing)
         for w in (self.color_btn, self.swatches, self.size_spin, self.opacity_spin):
             w.setEnabled(not editing_nothing)
-        self.color_btn.setIcon(color_icon(st["color"], 18))
+        self.color_btn.setIcon(color_icon(st["color"], 18, st["opacity"]))
         for w, v in ((self.size_spin, st["size"]),
                      (self.opacity_spin, int(round(st["opacity"] * 100)))):
             w.blockSignals(True)
@@ -1463,10 +1492,15 @@ class SheetBoard(QtWidgets.QWidget):
             QtWidgets.QMessageBox.warning(self, "Croquis", str(exc))
 
     def _pick_color(self):
-        col = QtWidgets.QColorDialog.getColor(QtGui.QColor(self.canvas.current()["color"]),
-                                              self, tr("Stroke colour"))
+        """Colour with its transparency: the alpha channel of the dialog is
+        the tool's (or the selection's) opacity."""
+        st = self.canvas.current()
+        start = QtGui.QColor(st["color"])
+        start.setAlphaF(max(0.01, min(1.0, float(st["opacity"]))))
+        col = QtWidgets.QColorDialog.getColor(
+            start, self, tr("Stroke colour"), QtWidgets.QColorDialog.ShowAlphaChannel)
         if col.isValid():
-            self.canvas.set_color(col.name())
+            self.canvas.set_color_alpha(col.name(), col.alphaF())
 
     def _clear(self):
         if not self.sheet.strokes:

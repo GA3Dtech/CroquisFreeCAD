@@ -312,3 +312,35 @@ def test_fill_tool_on_the_board(board):
     assert 28 < x0 < 31 and 149 < x1 < 152
     key(c, QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier)
     assert c.sheet.strokes[-1].tool == "line"
+
+
+def test_colour_dialog_sets_the_transparency(board, monkeypatch):
+    QtCore, QtGui, QtWidgets, _t = qt()
+    _obj, b = board
+    c = b.canvas
+    c.set_tool("fill")
+    seen = []
+
+    def fake(initial, parent, title, options):
+        seen.append((initial.name(), round(initial.alphaF(), 2), options))
+        col = QtGui.QColor("#2050c0")
+        col.setAlphaF(0.3)
+        return col
+    monkeypatch.setattr(QtWidgets.QColorDialog, "getColor", fake)
+    b._pick_color()
+    assert seen[0][0] == model.TOOLS["fill"]["color"] and seen[0][1] == 0.6
+    assert seen[0][2] == QtWidgets.QColorDialog.ShowAlphaChannel
+    st = c.tool_settings["fill"]
+    assert st["color"] == "#2050c0" and st["opacity"] == pytest.approx(0.3, abs=0.01)
+    assert b.opacity_spin.value() == 30
+    # a selected stroke: colour and transparency in one undo step
+    c.set_tool("line")
+    w = c.sheet_rect_widget()
+    drag(c, [(w.x() + 50, w.y() + 50), (w.x() + 200, w.y() + 90)])
+    c.set_tool("edit")
+    c.handler.select(c.sheet.strokes[-1])
+    n = c.undo_stack.count()
+    b._pick_color()
+    s = c.sheet.strokes[-1]
+    assert s.color == "#2050c0" and s.opacity == pytest.approx(0.3, abs=0.01)
+    assert c.undo_stack.count() == n + 1

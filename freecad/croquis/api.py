@@ -46,7 +46,8 @@ Stroke format of add_strokes() / list_strokes():
                                          through (2 for a line)
      "bezier": [[x, y], ...]             line / spline instead of "points":
                                          Bezier chain P0 C1 C2 P1 ... (3n + 1)
-     "color": "#rrggbb", "size": mm (max width for line / spline),
+     "color": "#rrggbb" or "#rrggbbaa" (alpha multiplies the opacity),
+     "size": mm (max width for line / spline),
      "opacity": 0..1, "layer": layer key ("*" = all layers, eraser only),
      "profile": {"peak": 0..1, "tin": 0..1, "tout": 0..1}  line / spline / arrow
      "heads": {"start": bool, "end": bool, "style": "open" | "filled" | "dot",
@@ -76,6 +77,16 @@ from .i18n import tr
 API_VERSION = "1.11.0"
 
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+_COLOR_ALPHA = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
+
+
+def _color_alpha(color, error=None):
+    """("#rrggbb", alpha 0..1) of "#rrggbb" or "#rrggbbaa" (CSS order)."""
+    if not isinstance(color, str) or not _COLOR_ALPHA.match(color):
+        raise (error or InvalidArgumentError)(
+            "color must be '#rrggbb' or '#rrggbbaa', got %r" % (color,))
+    alpha = int(color[7:9], 16) / 255.0 if len(color) == 9 else 1.0
+    return color[:7].lower(), alpha
 
 
 # ----------------------------------------------------------------------
@@ -259,12 +270,10 @@ def stroke_from_dict(d):
         raise InvalidStrokeError("tool must be one of %s, got %r"
                                  % (", ".join(model.TOOL_KEYS), tool))
     t = model.TOOLS[tool]
-    color = d.get("color", t["color"])
-    if not isinstance(color, str) or not _COLOR.match(color):
-        raise InvalidStrokeError("color must be '#rrggbb', got %r" % (color,))
+    color, alpha = _color_alpha(d.get("color", t["color"]), InvalidStrokeError)
     try:
         size = _num(d.get("size", t["size"]), "size", 0.0 if tool == "fill" else 0.01, 200.0)
-        opacity = _num(d.get("opacity", t["opacity"]), "opacity", 0.0, 1.0)
+        opacity = _num(d.get("opacity", t["opacity"]), "opacity", 0.0, 1.0) * alpha
     except InvalidArgumentError as exc:
         raise InvalidStrokeError(str(exc))
     layer = d.get("layer", t["layer"])
@@ -899,10 +908,8 @@ def fill_area(sheet, x_mm, y_mm, color=None, opacity=None, tolerance=0.1, gap_mm
     from .render import compositor, fill
     obj = _sheet(sheet, doc)
     t = model.TOOLS["fill"]
-    color = t["color"] if color is None else color
-    if not isinstance(color, str) or not _COLOR.match(color):
-        raise InvalidArgumentError("color must be '#rrggbb', got %r" % (color,))
-    opacity = _num(t["opacity"] if opacity is None else opacity, "opacity", 0.0, 1.0)
+    color, alpha = _color_alpha(t["color"] if color is None else color)
+    opacity = _num(t["opacity"] if opacity is None else opacity, "opacity", 0.0, 1.0) * alpha
     tolerance = _num(tolerance, "tolerance", 0.0, 1.0)
     gap_mm = _num(gap_mm, "gap_mm", 0.0, 50.0)
     if boundaries not in ("all", "drawing"):

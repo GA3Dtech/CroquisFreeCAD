@@ -20,6 +20,11 @@ All notable changes to this project are documented here. The format follows
   the background afterwards, with the choices of the New sheet dialog: 3D
   guide (edges, wireframe, shaded), capture of the 3D view, or none. The
   previous background picture or guide is replaced. API: `set_background`.
+- Transparent colours: the board's colour dialog has an alpha channel, which
+  sets the opacity of the tool (or of the selected stroke, one undo step);
+  the colour button shows it over a checkerboard. Fills, markers, lines...
+  can be see-through. The API accepts `#rrggbbaa` colours for strokes and
+  fills.
 
 ### Changed
 - CI: FreeCAD 26.3rc3 and the weekly 2026.11.25 development build.
