@@ -1,0 +1,221 @@
+# Croquis user guide
+
+A walkthrough of the Croquis workbench, from installation to export, with
+screenshots of each step. The reference tables (every command, tool and
+shortcut) are in the [README](../README.md); scripting is in the
+[Python API](api.md).
+
+The screenshots show the French interface. Croquis follows the FreeCAD
+language (English, French, German, Italian, Spanish), so the labels below
+are given in English.
+
+- [Installation](#installation)
+- [The workbench](#the-workbench)
+- [A new sheet](#a-new-sheet)
+- [Drawing](#drawing)
+- [Arrows, texts and shapes](#arrows-texts-and-shapes)
+- [Colours and fills](#colours-and-fills)
+- [Sketch on a face](#sketch-on-a-face)
+- [A sheet from the clipboard, at scale](#a-sheet-from-the-clipboard-at-scale)
+- [Capturing the 3D view](#capturing-the-3d-view)
+- [Back in 3D](#back-in-3d)
+- [Exports](#exports)
+- [Preferences](#preferences)
+
+## Installation
+
+Open *Edit > Preferences > Addon Manager* and add a custom repository:
+URL `https://github.com/GA3Dtech/CroquisFreeCAD`, branch `main`.
+
+![Adding Croquis as a custom repository in the Addon Manager preferences](images/02_install_custom_repository.png)
+
+Open the Addon Manager (*Tools > Addon Manager*), search for "Croquis",
+install it, then restart FreeCAD.
+
+![Croquis found in the Addon Manager](images/03_addon_manager_croquis.png)
+
+Croquis needs FreeCAD 1.1 or newer.
+
+## The workbench
+
+Select the *Croquis* workbench. Its toolbar holds, from left to right:
+
+![The Croquis workbench toolbar](images/23_workbench_toolbar.png)
+
+1. **New sketch sheet**
+2. **Edit sketch sheet** (or double-click a sheet in the tree)
+3. **New sheet from clipboard**
+4. **Capture 3D view**
+5. **Sketch on a face**
+6. **Insert image…**
+7. **Export sheets as PDF**
+8. **Export sheet as PNG**
+9. **Show / hide the sketches** (`C`, `V`)
+
+## A new sheet
+
+**New sketch sheet** asks for:
+
+- **Format**: the proportions of the 3D view, A5 to A3 portrait or
+  landscape, a 200 mm square, or a custom size in mm.
+- **Resolution**: 72 to 300 dpi.
+- **Paper**: transparent, white, layout pad, tinted grey or kraft.
+- **Image plane**: facing the camera, or on XY (top), XZ (front) or YZ
+  (side).
+- **Background**: a 3D guide of the model under the strokes (black edges
+  on white, wireframe or shaded), a capture of the 3D view, or none.
+
+![New sheet dialog, QML panel](images/05_new_sheet_dialog_qml.png)
+
+The same dialog exists as classic widgets, for systems where Qt Quick is
+missing or draws badly (*Use QML panels* in the preferences):
+
+![New sheet dialog, classic widget panel](images/06_new_sheet_dialog_widgets.png)
+
+The 3D guide is framed on the sheet in true size, so a stroke drawn on an
+edge falls on it in 3D. It never goes into the image plane or the exports.
+*Background…* on the board changes the paper and the background later.
+
+## Drawing
+
+The board opens in a FreeCAD tab. Its toolbar holds the tools, the colour,
+the palette, the size and the opacity:
+
+![The drawing board toolbar](images/24_board_toolbar.png)
+
+The raster tools work like their paper counterparts: the mechanical pencil
+(`P`) for construction lines, the grease pencil (`G`), the alcohol marker
+(`M`, overlapping strokes darken but a stroke never darkens itself) and the
+white highlight (`W`). The straight line (`L`) draws a tapered vector line.
+With a tablet, pressure drives the width and density; with a mouse,
+pressure is simulated from the speed.
+
+![Raster tools: pencil, grease pencil, alcohol marker, white highlight, and tapered straight lines](images/10_board_pencil_marker_lines.png)
+
+The spline stroke (`S`) is thin, wide in the middle and pointed. Draw it
+freehand (smoothed into Bezier curves) or click control points. The edit
+tool (`V`) then moves its anchors and handles, and sets its width profile.
+
+![Spline stroke from control points, reshaped with the edit tool](images/11_spline_control_points.png)
+
+The side panel sets the paper and, for each layer, its visibility and
+opacity: Highlights, Lines, Marker, Construction, Images, Underlay (the 3D
+guide).
+
+## Arrows, texts and shapes
+
+An arrow (`A`) and a text box (`T`) make a callout in a few seconds. Arrows
+are straight or curved, with open, filled or dot heads at either end.
+Texts have a font, size, bold, italic, colour, alignment, wrap width, frame,
+white background and an optional callout arrow.
+
+![An arrow and a bold text box: a "weak point" callout](images/07_board_arrow_and_text.png)
+
+The Shapes button (`O`) draws a circle, an ellipse, a rectangle or an arc
+with the last drawing tool, slightly hand-drawn (*Hand-drawn look* in the
+tool options; with the edit tool it also applies to the selected shape).
+`Shift` gives a circle, a square or a half circle.
+
+![A red circle drawn with the Shapes tool](images/08_board_circle.png)
+
+Shapes stay editable with `V`: corners, arc ends and radius, position.
+
+![An arc from the Shapes drop-down, editable afterwards](images/14_shapes_arc.png)
+
+## Colours and fills
+
+The colour button opens a colour dialog with an **alpha channel**: a
+see-through colour sets the opacity of the tool, or of the selected
+stroke. The palette drop-down next to it holds the built-in palettes (cool,
+warm and neutral greys, accents).
+
+![Colour dialog with the alpha channel, and the palettes in the toolbar](images/12_colour_palettes.png)
+
+The fill tool (`B`) fills an area closed by the drawing, under the lines,
+multiplied like a marker. Its options set the colour tolerance, the gaps
+closed in the line work, and the boundaries: everything shown (the 3D
+guide too, to fill a face of the model) or the drawing only.
+
+![Fill tool: a see-through wash inside the circle](images/13a_fill_tool_board.png)
+
+The fill is stored as outlines, so it stays sharp in 3D and in the PDF:
+
+![The fill seen in the 3D view](images/13b_fill_result_in_3d.png)
+
+## Sketch on a face
+
+**Sketch on a face**: click a face of the model (or select it first). A
+transparent sheet is laid on it, framed on the face, with a shaded guide of
+the face under the strokes, and the board opens.
+
+![A transparent sheet laid on a face, with the guide of the face](images/15_sketch_on_face_board.png)
+
+Close the board: the annotation lands exactly on the part.
+
+![The annotation on the part in 3D](images/16_sketch_on_face_3d.png)
+
+## A sheet from the clipboard, at scale
+
+Copy a picture (a screenshot, an image from a web page), then **New sheet
+from clipboard**: the sheet takes the shape of the picture.
+
+![A picture from the clipboard on a new sheet](images/17_clipboard_picture_on_board.png)
+
+The Scale tool (`K`) gives the sheet its real size: drag over something of
+known size and type its length.
+
+![The Scale tool: typing the real length of a segment](images/18_scale_tool_dialog.png)
+
+The sheet now has the right size in 3D; place it with *Transform*:
+
+![The sheet placed at scale in the 3D scene](images/19_clipboard_sheet_placed_in_3d.png)
+
+## Capturing the 3D view
+
+**Capture 3D view** takes a picture of the 3D view: resolution, background
+(as in the view, white or transparent), sheets hidden or not, on a new
+sheet or on the open board.
+
+![The Capture 3D view dialog](images/21_capture_3d_view_dialog.png)
+
+Then draw, arrow and write over it. The picture remembers the camera:
+*Back to this view* in its panel restores it.
+
+![A capture of the 3D view on the board](images/22_capture_on_board.png)
+
+## Back in 3D
+
+Closing the board, *Update 3D* or saving the document writes the strokes
+into the document. The 3D view follows the board live while drawing. The
+sheet is a plain image plane in the scene, which any FreeCAD opens, even
+without Croquis:
+
+![An annotation as a plain image plane in the tree and the 3D view](images/09_annotation_in_3d_view.png)
+
+Sketches complete a partial model and stay editable: double-click a sheet
+in the tree to reopen its board.
+
+![Intent sketch placed in the scene, model built over it](images/01_overpaint_sketch_over_model.png)
+
+## Exports
+
+**Export sheets as PDF** saves the selected sheets as one PDF, a page per
+sheet; lines, splines, arrows, fills and texts stay vector graphics.
+**Export sheet as PNG** saves one sheet as a picture (transparent where the
+paper is transparent).
+
+![Exporting the selected sheets as one PDF](images/20_export_pdf_dialog.png)
+
+## Preferences
+
+*Edit > Preferences > Croquis*:
+
+- **Interface**: language (same as FreeCAD, or forced; applied after a
+  restart) and QML or classic widget panels.
+- **New sheets**: default format, resolution, paper and image plane.
+- **3D view**: live update of the 3D view after each change, and the guide
+  of *Sketch on a face*.
+- **Pen input**: pressure curve, pressure simulated from mouse speed,
+  stroke smoothing.
+
+![Croquis preferences](images/04_preferences_croquis.png)

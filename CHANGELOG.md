@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Illustrated documentation: screenshots and animations in the README, a
+  step-by-step [user guide](docs/user_guide.md), installation from the
+  Addon Manager with a custom repository.
+
+### Fixed
+- *Hand-drawn look* now also applies to the selected shape with the edit
+  tool (one undo step); before, a shape kept the look it was drawn with.
+
 ## [0.4.1] - 2026-11-28
 
 ### Added

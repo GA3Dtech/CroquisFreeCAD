@@ -3,6 +3,11 @@
 *Designer-style sketching for FreeCAD: pencil, marker and tapered spline
 strokes, rendered as translucent image planes.*
 
+![A Croquis sheet in the 3D scene: the designer sketch completes the partial model, and stays editable](docs/media/g01_overpaint_orbit.gif)
+
+*A Croquis sheet in the 3D scene: the sketch completes the partial model,
+and stays editable.*
+
 Product designers usually sketch elsewhere (paper, tablet, Photoshop,
 Sketchbook) and then import the result as an image plane to model over it.
 **Croquis** lets you draw those sketches directly in FreeCAD. The result is
@@ -17,9 +22,16 @@ Two main uses:
 2. **Overpaint**: capture the 3D view, put it under the
    sheet at low opacity, and explore variants with markers on top.
 
+A step-by-step, illustrated walkthrough is in the
+[user guide](docs/user_guide.md). An article (in French) presents the
+workbench:
+[CroquisFreeCAD, a sketching workbench](https://memovideo.ga3d.tech/blog/articles/croquisfreecad-atelier-croquis-ga3d/).
+Screenshots show the French interface; the workbench follows the FreeCAD
+language (English, French, German, Italian, Spanish).
+
 ## Status
 
-Version 0.4.
+Version 0.4.1.
 
 | Feature | State |
 |---|---|
@@ -39,9 +51,10 @@ Version 0.4.
 | Scale tool (real length of a segment), sheets from a 3D view placed on the view at scale | done |
 | Sketch on a face: transparent sheet laid on a picked face | done |
 | Fill tool (paint bucket), background changed afterwards | done |
+| Colour palettes (cool, warm and neutral greys, accents), transparent colours | done |
 | Camera-aligned guide for an existing sheet | next |
 | Styled shapes (circle, ellipse, rectangle, arc) | done |
-| SVG export, TechDraw, chisel tip, custom palettes | v0.4 |
+| SVG export, TechDraw, chisel tip, custom palettes | later |
 
 The full design (in French) is in [docs/specification_fr.md](docs/specification_fr.md).
 
@@ -50,13 +63,28 @@ The full design (in French) is in [docs/specification_fr.md](docs/specification_
 Every file written by Croquis opens in a plain FreeCAD, without the addon:
 the sketches are ordinary image planes holding their last render (strokes,
 pictures, texts), exactly like imported pictures. Only editing needs
-Croquis. This is checked by the test suite (`tests/vanilla`) on every
+Croquis.
+
+![A sheet is a plain Image::ImagePlane in the document](docs/images/09_annotation_in_3d_view.png)
+
+*An annotation is a plain `Image::ImagePlane` in the tree and the 3D view.*
+ This is checked by the test suite (`tests/vanilla`) on every
 change, on FreeCAD 1.1, 26.3 and 27.1.
 
 ## Installation
 
-Clone the repository into the `Mod` folder of your FreeCAD user data
-directory, then restart FreeCAD:
+**From the Addon Manager**: in *Edit > Preferences > Addon Manager*, add a
+custom repository with the URL `https://github.com/GA3Dtech/CroquisFreeCAD`
+and the branch `main`. Then open the Addon Manager, search for "Croquis",
+install it and restart FreeCAD.
+
+<p>
+<img src="docs/images/02_install_custom_repository.png" width="49%" alt="Adding Croquis as a custom repository in the Addon Manager preferences">
+<img src="docs/images/03_addon_manager_croquis.png" width="49%" alt="Croquis found in the Addon Manager">
+</p>
+
+**By hand**: clone the repository into the `Mod` folder of your FreeCAD
+user data directory (here FreeCAD 1.1 on Linux), then restart FreeCAD:
 
 ```
 git clone https://github.com/GA3Dtech/CroquisFreeCAD ~/.local/share/FreeCAD/v1-1/Mod/CroquisFreeCAD
@@ -65,6 +93,8 @@ git clone https://github.com/GA3Dtech/CroquisFreeCAD ~/.local/share/FreeCAD/v1-1
 Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development builds).
 
 ## Usage
+
+![The Croquis workbench toolbar](docs/images/23_workbench_toolbar.png)
 
 | Command | What it does |
 |---|---|
@@ -76,6 +106,22 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **Capture 3D view** | Takes a picture of the document's 3D view (resolution, background, sheets hidden) onto a new sheet or the open board, to draw, arrow and write on it; the picture remembers the camera ("Back to this view" in its panel). |
 | **Export sheets as PDF** | Saves the selected sheets as one PDF, a page per sheet; lines, splines, arrows and texts stay vector graphics. |
 | **Export sheet as PNG** | Saves the selected sheet as a PNG (transparent where the paper is transparent). |
+| **Show / hide the sketches** | Shows or hides every sketch sheet of the document at once (`C`, `V`). |
+
+![New sheet dialog](docs/images/05_new_sheet_dialog_qml.png)
+
+*New sheet: format, resolution, paper, image plane (camera or main
+planes) and background.*
+
+**Sketch on a face**: click a face, draw, and the note lands on the part.
+
+![Sketch on a face](docs/media/g07_sketch_on_face.gif)
+
+**New sheet from clipboard**: copy a picture (here from a web page), make
+a sheet of it, give it its real size with the Scale tool (`K`), then place
+it in 3D with *Transform*.
+
+![Sheet from the clipboard, scaled and placed in 3D](docs/media/g08_sheet_from_clipboard_scale.gif)
 
 The drawing board belongs to the Croquis workbench: switching to another
 workbench writes the strokes into the document and closes it. The sheet then
@@ -83,6 +129,8 @@ stays in the scene as a plain image plane, to be used like any imported
 picture.
 
 ### Tools
+
+![The drawing board toolbar](docs/images/24_board_toolbar.png)
 
 | Key | Tool | Layer | Notes |
 |---|---|---|---|
@@ -99,6 +147,26 @@ picture.
 | `B` | Fill | Marker | Click inside an area closed by the drawing: it is filled under the lines, multiplied like a marker; pick a see-through colour (alpha in the colour dialog, or the opacity box) for a light wash. Colour tolerance, closing of small gaps, and boundaries (everything shown, 3D guide included, or the drawing only) in the tool options. Undo and erasers work on it. |
 | `E` | Eraser | All or one | *Soft* removes pixels; *Whole strokes* deletes every stroke it touches. |
 | `V` | Edit vector strokes | – | Click a line or spline: drag its anchors, handles or the whole stroke; colour, size, opacity and width profile apply to it; `Delete` removes it. |
+
+![An arrow and a bold text box: a "weak point" callout in a few seconds](docs/media/g02_arrow_and_text.gif)
+
+*Arrow and text box: a callout in a few seconds.*
+
+<p>
+<img src="docs/images/10_board_pencil_marker_lines.png" width="49%" alt="Raster tools: pencil, grease pencil, alcohol marker, white highlight, and tapered straight lines">
+<img src="docs/images/11_spline_control_points.png" width="49%" alt="Spline stroke from control points, reshaped with the edit tool">
+</p>
+
+*Left: pencil, grease pencil, marker, white highlight and straight lines.
+Right: a spline from control points, reshaped with the edit tool.*
+
+![Fill tool: a see-through wash inside a circle](docs/media/g06_fill_tool.gif)
+
+*Fill tool: a see-through wash inside a circle, like a highlighter.*
+
+**Colours**: the colour button opens a dialog with an alpha channel; the
+palette drop-down next to it holds the built-in palettes (cool, warm and
+neutral greys, accents), one click per swatch.
 
 **Pictures**: `Ctrl+V` pastes the clipboard picture (or image files copied
 in a file manager), image files can be dropped on the board, and
@@ -135,13 +203,22 @@ taper and end taper (0 % blunt, 100 % pointed).
 paper and in 3D.
 
 The side panel sets the paper and the visibility and opacity of each layer
-(Highlights, Lines, Marker, Construction, top to bottom).
+(Highlights, Lines, Marker, Construction, Images, Underlay, top to bottom).
 
 The 3D view follows the board live: a moment after each change the image
 plane shows the drawing (display only, no undo step per stroke). Closing
 the board, *Update 3D* or saving the document writes the strokes into the
 document and regenerates the image plane, as one undo step in FreeCAD.
 Live update can be turned off in *Edit > Preferences > Croquis*.
+
+### Preferences
+
+*Edit > Preferences > Croquis* sets the language (same as FreeCAD, or
+forced), QML or classic widget panels, the defaults of new sheets, live 3D
+update, the guide of *Sketch on a face*, and the pen input (pressure curve,
+pressure from mouse speed, smoothing).
+
+![Croquis preferences](docs/images/04_preferences_croquis.png)
 
 ## Tests
 
