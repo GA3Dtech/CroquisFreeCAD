@@ -231,8 +231,17 @@ def _type_into_field(board, use_widgets, monkeypatch):
     if kind == "qml":
         field = find_item(w.rootObject(), "input_peak")
         assert field is not None
-        w.setFocus()
-        field.forceActiveFocus()
+        # let pending events settle first (FreeCAD may give the focus back
+        # to the 3D view a moment after the board opens; slow under xvfb),
+        # then focus the field until it really has the active focus
+        QtTest.QTest.qWait(500)
+        for _i in range(40):
+            w.setFocus()
+            field.forceActiveFocus()
+            process()
+            if w.hasFocus() and field.property("activeFocus"):
+                break
+            QtTest.QTest.qWait(25)
         target = w
     else:
         field = w.editors["peak"][1]
