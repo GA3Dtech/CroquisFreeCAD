@@ -212,6 +212,17 @@ sur une page imprimable, lisible dans FreeCAD seul.
 Priorité : le carnet en 0.5, l'export TechDraw ensuite (ou dans la même
 version s'il reste simple).
 
+*Choix faits (0.5).* Le plan d'image d'une page est créé mais masqué : le
+PNG reste dans un `Image::ImagePlane` standard, lisible sans l'addon. Le
+carnet est un `App::DocumentObjectGroup` marqué par la propriété
+`CroquisNotebook`, et l'appartenance au groupe fait la page (aucun état en
+plus). Côté TechDraw, la vue est un `DrawViewImage` ordinaire : son image
+est une copie incluse dans le document (`ImageIncluded`), dimensionnée à
+partir des pixels (TechDraw dessine 10 unités de scène par pixel × `Scale`,
+sans tenir compte des dpi), et deux propriétés dynamiques
+(`CroquisSheet`, `CroquisScale`) la relient à la feuille, mise à jour à
+chaque écriture. Les deux arrivent dans la même version.
+
 **Au-delà**
 - Export SVG.
 - Pointe biseautée sensible à l'inclinaison, palettes personnalisées.
@@ -222,5 +233,5 @@ version s'il reste simple).
 - **Fluidité** : le rendu Python peut ralentir sur les grandes planches. Les tuiles et le cache sont indispensables dès la v0.1.
 - **Qt5 / Qt6** : passer par le module `PySide` de FreeCAD et éviter les API qui diffèrent entre les deux.
 - **Poids des fichiers** : un PNG haute résolution par croquis alourdit le `.FCStd`. Prévoir une résolution par défaut raisonnable.
-- **TechDraw, `DrawViewImage`** : vérifier comment la vue référence l'image (chemin de fichier ou fichier inclus), pour que la page marche sans l'addon et après un déplacement du `.FCStd`.
+- **TechDraw, `DrawViewImage`** (vérifié) : `ImageFile` est un chemin, mais chaque changement copie le fichier dans `ImageIncluded`, inclus dans le `.FCStd` ; c'est lui qui est dessiné. La page marche donc sans l'addon et après un déplacement du fichier.
 - **Rendu du feutre** : la règle « un trait ne fonce pas sur lui-même » est ce qui fait la différence entre un vrai rendu Copic et un simple pinceau transparent. C'est le point à soigner en priorité.

@@ -22,6 +22,8 @@ are given in English.
 - [A sheet from the clipboard, at scale](#a-sheet-from-the-clipboard-at-scale)
 - [Capturing the 3D view](#capturing-the-3d-view)
 - [Back in 3D](#back-in-3d)
+- [Notebook](#notebook)
+- [TechDraw](#techdraw)
 - [Exports](#exports)
 - [Preferences](#preferences)
 
@@ -199,6 +201,42 @@ Sketches complete a partial model and stay editable: double-click a sheet
 in the tree to reopen its board.
 
 ![Intent sketch placed in the scene, model built over it](images/01_overpaint_sketch_over_model.png)
+
+## Notebook
+
+Some pages belong to the design but not to the 3D scene: a supplier's
+catalogue page, a sheet of formulas, quick notes. Keep them in a
+**notebook**.
+
+- **New notebook page** adds an A4 portrait page to the selected notebook
+  (or to the document's first one, or to a new notebook) and opens its
+  board. Paste a scan with `Ctrl+V`, write, draw, as on any sheet.
+- **New sheet from clipboard** with a notebook (or one of its pages)
+  selected makes the clipboard picture a new page.
+- **Move to notebook** (menu or tree context menu) turns selected sheets
+  into pages; **Show in 3D** puts pages back in the scene.
+- **Export sheets as PDF** with the notebook selected writes every page,
+  in order, into one PDF.
+
+The notebook is a plain group under *Croquis* in the tree. Its pages keep
+their image plane, hidden, so the file opens in any FreeCAD with the
+pages' pictures. *Show / hide the sketches* leaves them hidden.
+
+## TechDraw
+
+**Send to TechDraw** puts the selected sheet or notebook page on the
+selected TechDraw page, or on a new A4 landscape page, fitted on it, and
+opens the page. Add a spreadsheet view, views of the model and the title
+block there: values, notes and sketches on one printable page.
+
+The view follows the sheet: each time the sheet is written (board closed,
+*Update 3D*, document saved), the page shows the new picture. It is a
+plain TechDraw image view holding a copy of the picture in the document,
+at the sheet's size in mm times its scale, so the page shows it without
+Croquis and after the file is moved. Its *Croquis Scale* property is the
+size on the page (1 = true size); TechDraw's own *Scale* is computed from
+it. After editing *Croquis Scale*, the view takes it the next time the
+sheet is written (or with `api.update_techdraw_views`).
 
 ## Exports
 

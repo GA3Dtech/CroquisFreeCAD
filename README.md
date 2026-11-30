@@ -38,7 +38,7 @@ language (English, French, German, Italian, Spanish).
 
 ## Status
 
-Version 0.4.2.
+Version 0.4.2 (0.5 in development: notebook, TechDraw).
 
 | Feature | State |
 |---|---|
@@ -60,8 +60,8 @@ Version 0.4.2.
 | Fill tool (paint bucket), background changed afterwards | done |
 | Colour palettes (cool, warm and neutral greys, accents), transparent colours | done |
 | Camera-aligned guide for an existing sheet | next |
-| Notebook: pages kept off the 3D scene, grouped in the tree, exported as one PDF | v0.5 |
-| TechDraw export (a sheet or notebook page on a TechDraw page, kept up to date) | v0.5 or later |
+| Notebook: pages kept off the 3D scene, grouped in the tree, exported as one PDF | done (0.5) |
+| Sheets and notebook pages on TechDraw pages, kept up to date | done (0.5) |
 | Styled shapes (circle, ellipse, rectangle, arc) | done |
 | SVG export, chisel tip, custom palettes | later |
 
@@ -109,13 +109,16 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 |---|---|
 | **New sketch sheet** | Choose a format, resolution, paper and plane; creates a `Croquis` sheet and its image plane, and opens the drawing board. |
 | **Edit sketch sheet** | Reopens the drawing board of the selected sheet (or double-click the sheet in the tree, from any workbench). |
-| **New sheet from clipboard** | Creates a sheet shaped like the picture in the clipboard (screenshot, copied image), with the picture on it, and opens the board. |
+| **New sheet from clipboard** | Creates a sheet shaped like the picture in the clipboard (screenshot, copied image), with the picture on it, and opens the board. With a notebook (or one of its pages) selected, the sheet is a new page of it. |
+| **New notebook page** | Adds a page (A4 portrait, white) to the selected notebook, else to the document's first one, else to a new notebook, and opens the board. |
 | **Sketch on a face** | Click a face of the model (or select it first): a transparent sheet is laid on it, framed on the face, facing out, up as seen on screen, with a shaded 3D guide of the face under the strokes, and the board opens. Ideal to annotate a part; on a curved face the sheet takes the tangent plane at the click. |
 | **Insert image…** | Puts a picture file on the selected sheet. |
 | **Capture 3D view** | Takes a picture of the document's 3D view (resolution, background, sheets hidden) onto a new sheet or the open board, to draw, arrow and write on it; the picture remembers the camera ("Back to this view" in its panel). |
-| **Export sheets as PDF** | Saves the selected sheets as one PDF, a page per sheet; lines, splines, arrows and texts stay vector graphics. |
+| **Export sheets as PDF** | Saves the selected sheets (or every page of a selected notebook) as one PDF, a page per sheet; lines, splines, arrows and texts stay vector graphics. |
 | **Export sheet as PNG** | Saves the selected sheet as a PNG (transparent where the paper is transparent). |
-| **Show / hide the sketches** | Shows or hides every sketch sheet of the document at once (`C`, `V`). |
+| **Send to TechDraw** | Puts the selected sheet or page on the selected TechDraw page, else on a new A4 page, fitted on it, and opens the page. The view follows the sheet each time it is written. |
+| **Show / hide the sketches** | Shows or hides every sketch sheet of the document at once (`C`, `V`); notebook pages stay hidden. |
+| **Move to notebook** / **Show in 3D** | (Menu and tree context menu.) Makes the selected sheets pages of the notebook, off the 3D view, or takes pages out of it, back in the scene. |
 
 ![New sheet dialog](docs/images/05_new_sheet_dialog_qml.png)
 
@@ -131,6 +134,27 @@ a sheet of it, give it its real size with the Scale tool (`K`), then place
 it in 3D with *Transform*.
 
 ![Sheet from the clipboard, scaled and placed in 3D](docs/media/g08_sheet_from_clipboard_scale.gif)
+
+### Notebook
+
+A notebook keeps pages in the document without putting them in the 3D
+scene: catalogue scans, formula pages, freehand notes kept at hand during
+the design. It is a plain group under *Croquis* in the tree; its pages are
+ordinary sheets (strokes, pictures pasted with `Ctrl+V`, texts, arrows)
+whose image plane exists but is hidden, so the file opens in any FreeCAD
+with every page's picture kept. Pages keep their order (the tree order;
+`api.move_to_notebook` with an index reorders them); *Export sheets as
+PDF* with the notebook selected writes them all, in order.
+
+### TechDraw
+
+*Send to TechDraw* shows a sheet or a notebook page on a TechDraw page,
+next to a spreadsheet (`DrawViewSpreadsheet`), views of the model and the
+title block, ready to print. The view is a plain TechDraw image view
+(`DrawViewImage`) holding a copy of the render in the document, at the
+sheet's size in mm times its scale (fitted on the page by default, at most
+1:1): it opens without Croquis, even after the file is moved, and it is
+updated each time the sheet is written (board closed, *Update 3D*, save).
 
 The drawing board belongs to the Croquis workbench: switching to another
 workbench writes the strokes into the document and closes it. The sheet then

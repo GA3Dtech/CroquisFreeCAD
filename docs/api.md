@@ -25,7 +25,10 @@ from freecad.croquis import api
   `GuiRequiredError` in `freecadcmd`.
 - **Errors** (`freecad.croquis.errors`), all subclasses of `CroquisError`:
   `NoDocumentError`, `SheetNotFoundError`, `InvalidStrokeError`,
-  `InvalidArgumentError` (also a `ValueError`), `GuiRequiredError`.
+  `InvalidArgumentError` (also a `ValueError`), `GuiRequiredError`,
+  `ModuleUnavailableError` (a FreeCAD module the call needs, such as
+  TechDraw, is missing).
+- **Notebooks**: a notebook object, or its `Name` or `Label`.
 
 ## Functions
 
@@ -34,7 +37,7 @@ from freecad.croquis import api
 | `list_sheets(doc=None)` | list of sheet metadata |
 | `create_sheet(doc=None, format="A4L", dpi=150, paper="transparent", plane="XZ", placement=None, label=None, width_mm=None, height_mm=None)` | metadata of the new sheet (`format="custom"` with `width_mm`, `height_mm`) |
 | `create_sheet_on_face(obj, face, point=None, up=None, dpi=150, label=None, doc=None)` | metadata of a new transparent sheet laid on a face of the model (`face` "Face3" or a full sub-name through containers), framed on it, facing out, a hair above it, at the face's real size; `point` [x, y, z] sets the tangent plane of a curved face, `up` [x, y, z] what reads as up on the sheet (default global Z) |
-| `get_sheet(sheet, doc=None)` | metadata: name, label, format, size in mm, dpi, paper, plane, image plane name, stroke counts, layers |
+| `get_sheet(sheet, doc=None)` | metadata: name, label, format, size in mm, dpi, paper, plane, image plane name, stroke counts, layers, `notebook` (name or `None`), `techdraw_views` |
 | `list_strokes(sheet, layer=None, doc=None)` | strokes in drawing order (stroke format + `index`, `kind`) |
 | `add_strokes(sheet, strokes, doc=None)` | `{"indices": [...], "sheet": metadata}` — all strokes are validated before anything changes |
 | `add_arrow(sheet, points, curved=False, head_start=False, head_end=True, style="open", width_mm=0.8, color="#1b1b1d", layer="lines", head_size_mm=0.0, opacity=1.0, doc=None)` | like `add_strokes` — tail at `points[0]`, tip at `points[-1]`; straight with 2 points, a smooth curve through all points when `curved` |
@@ -48,7 +51,7 @@ from freecad.croquis import api
 | `update_image_element(sheet, image_id, doc=None, **changes)` | the element (fields `x y w h rotation opacity render locked layer`) |
 | `delete_image_element(sheet, image_id, doc=None)` | metadata |
 | `export_pdf(sheets, path, dpi=300, doc=None)` | path — one sheet or a list, a page per sheet; vector strokes and texts as vectors, the rest as pictures at `dpi`; the guide is never exported |
-| `sheets_visible(doc=None)` / `set_sheets_visible(doc=None, visible=None)` | `True` / `False` / `None` (mixed) / number of sheets changed (`None` toggles) |
+| `sheets_visible(doc=None)` / `set_sheets_visible(doc=None, visible=None)` | `True` / `False` / `None` (mixed) / number of sheets changed (`None` toggles); notebook pages stay hidden and do not count |
 | `capture_3d_view(doc=None, width_px=None, height_px=None, background="current", hide_sheets=True, target_sheet=None, factor=1.0, align="camera", fill=False)` | **GUI.** `{"sheet", "image", "camera"}` — picture of the document's 3D view on a new sheet (or `target_sheet`), camera kept; `fill`: it fills the target sheet as its background picture |
 | `restore_image_view(sheet, image_id, doc=None)` | **GUI.** the camera; puts the 3D view back where the picture was captured |
 | `add_text(sheet, text, x_mm, y_mm, width_mm=None, size_mm=5.0, color="#1b1b1d", font="Sans Serif", bold=False, italic=False, align="left", frame=False, background=False, leader_to=None, layer="lines", doc=None)` | the text element (`h` computed); `leader_to` [x, y] adds a callout arrow |
@@ -62,6 +65,15 @@ from freecad.croquis import api
 | `fill_area(sheet, x_mm, y_mm, color=None, opacity=None, tolerance=0.1, gap_mm=1.5, boundaries="all", doc=None)` | the fill stroke (stroke format), or `None` — paint bucket: fills the area around the point, closed by what the sheet shows (`boundaries="drawing"`: strokes and texts only), colours within `tolerance` (0..1), openings smaller than `gap_mm` closed; on the marker layer |
 | `render_png(sheet, path=None, include_underlay=False, dpi=None, doc=None)` | path of the PNG (temporary file when `path` is `None`); the document is not changed |
 | `export_png(sheet, path, dpi=None, doc=None)` | path |
+| `create_notebook(doc=None, label=None)` | notebook metadata (`name`, `label`, `document`, `pages`: name, label, size in mm, in order) — a plain group of pages kept off the 3D scene |
+| `list_notebooks(doc=None)` / `get_notebook(notebook, doc=None)` | notebook metadata |
+| `add_notebook_page(notebook, format="A4P", dpi=150, paper="white", label=None, index=None, width_mm=None, height_mm=None, doc=None)` | sheet metadata — a new page at `index` (`None`: last); an ordinary sheet whose image plane is hidden |
+| `move_to_notebook(sheet, notebook, index=None, doc=None)` | sheet metadata — a sheet becomes a page (image plane hidden); also reorders a page |
+| `remove_from_notebook(sheet, doc=None)` | sheet metadata — back to a sheet of the 3D scene, image plane shown |
+| `export_notebook_pdf(notebook, path, dpi=300, doc=None)` | path — every page in order, as `export_pdf` |
+| `send_to_techdraw(sheet, page=None, scale=None, x_mm=None, y_mm=None, template=None, label=None, doc=None)` | view metadata (`view`, `label`, `page`, `sheet`, `scale`, `x_mm`, `y_mm`, `width_mm`, `height_mm`) — the sheet on a TechDraw page (`page`: an existing one, else a new page with `template` or the default A4 landscape one), `scale` mm on the page per mm of the sheet (`None`: fitted, at most 1), centred at `x_mm`, `y_mm` from the page's bottom left corner (default: page centre); kept up to date each time the sheet is written |
+| `list_techdraw_views(sheet, doc=None)` | view metadata of every TechDraw view of the sheet |
+| `update_techdraw_views(sheet, doc=None)` | number of views — gives them the current image (automatic on every write) |
 | `describe()` | API version, functions, tools, layers, formats, papers, planes |
 
 Formats: `A5L A5P A4L A4P A3L A3P SQ`, `custom` (with `width_mm`,
@@ -140,6 +152,23 @@ api.add_strokes(s["name"], [{"tool": "spline", "points": [[20, 100], [100, 30], 
 api.export_png(s["name"], "/tmp/sketch.png", doc=doc)
 doc.saveAs("/tmp/sketch.FCStd")
 ```
+
+Keep catalogue pages and notes in a notebook, then show one on a
+TechDraw page next to a spreadsheet:
+
+```python
+from freecad.croquis import api
+doc = App.ActiveDocument
+nb = api.create_notebook(doc, label="Suppliers")
+page = api.add_notebook_page(nb["name"], doc=doc)
+api.add_image(page["name"], "/path/to/catalogue_scan.png", doc=doc)
+api.send_to_techdraw(page["name"], doc=doc)      # a new page, fitted
+api.export_notebook_pdf(nb["name"], "/tmp/suppliers.pdf", doc=doc)
+```
+
+The TechDraw view is a plain `TechDraw::DrawViewImage` holding a copy of
+the render in the document (`ImageIncluded`): the page shows it in a
+FreeCAD without Croquis, and after the file is moved.
 
 ## Scope
 
