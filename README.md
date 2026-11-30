@@ -38,7 +38,7 @@ language (English, French, German, Italian, Spanish).
 
 ## Status
 
-Version 0.4.2 (0.5 in development: notebook, TechDraw).
+Version 0.5.0.
 
 | Feature | State |
 |---|---|
@@ -60,10 +60,10 @@ Version 0.4.2 (0.5 in development: notebook, TechDraw).
 | Fill tool (paint bucket), background changed afterwards | done |
 | Colour palettes (cool, warm and neutral greys, accents), transparent colours | done |
 | Camera-aligned guide for an existing sheet | next |
-| Notebook: pages kept off the 3D scene, grouped in the tree, exported as one PDF | done (0.5) |
-| Sheets and notebook pages on TechDraw pages, kept up to date | done (0.5) |
-| Screen capture of a region (any application, or FreeCAD's window) into the board or a notebook page | done (0.5) |
-| Spreadsheet ranges as tables on sheets and notebook pages, following the spreadsheet | done (0.5) |
+| Notebook: pages kept off the 3D scene, grouped in the tree, exported as one PDF | done |
+| Sheets and notebook pages on TechDraw pages, kept up to date | done |
+| Screen capture of a region (any application, or FreeCAD's window) into the board or a notebook page | done |
+| Spreadsheet ranges as tables on sheets and notebook pages, following the spreadsheet | done |
 | Styled shapes (circle, ellipse, rectangle, arc) | done |
 | SVG export, chisel tip, custom palettes | later |
 

@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 - Notebook: pages kept off the 3D scene (catalogue scans, formula pages,
   notes), in a plain group under *Croquis*; each page is an ordinary sheet
