@@ -69,12 +69,13 @@ from .errors import (
     GuiRequiredError,  # noqa: F401  (part of the API, raised by capture.py)
     InvalidArgumentError,
     InvalidStrokeError,
+    ModuleUnavailableError,
     NoDocumentError,
     SheetNotFoundError,
 )
 from .i18n import tr
 
-API_VERSION = "1.11.0"
+API_VERSION = "1.12.0"
 
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _COLOR_ALPHA = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
@@ -168,7 +169,9 @@ def _num(value, name, lo=None, hi=None):
 
 def _sheet_info(obj):
     from . import sheet as sheet_mod
+    from . import techdraw
     data = sheet_mod.sheet_data(obj)
+    nb = sheet_mod.notebook_of(obj)
     counts = {}
     for s in data.strokes:
         counts[s.layer] = counts.get(s.layer, 0) + 1
@@ -195,6 +198,8 @@ def _sheet_info(obj):
                     "erasable": k in model.ERASABLE_LAYERS}
                    for k, label, blend in model.LAYERS],
         "format_version": data.version,
+        "notebook": nb.Name if nb is not None else None,
+        "techdraw_views": [v.Name for v in techdraw.views_of(obj)],
     }
 
 
@@ -670,10 +675,11 @@ def _remove_temps(paths, keep=None):
 
 
 def _sheet_with_picture(d, img, path, size, dpi, paper, plane, label, camera=None,
-                        placement=None, scale=None):
+                        placement=None, scale=None, notebook=None, index=None):
     """New sheet of `size` mm with the picture filling it, as ONE
     transaction (optionally at `placement`, image plane scaled by
-    `scale`). Returns (sheet object, element)."""
+    `scale`, or as a page of `notebook` at `index`). Returns (sheet
+    object, element)."""
     from . import sheet as sheet_mod
     temps = []
 
@@ -688,9 +694,12 @@ def _sheet_with_picture(d, img, path, size, dpi, paper, plane, label, camera=Non
         data.elements.append(e)
         temps.append(data.files[e.file])
         sheet_mod.write(obj, data)
+        if notebook is not None:
+            sheet_mod.put_in_notebook(obj, notebook, index)
         return obj, e
     try:
-        obj, e = _transaction(d, tr("New sketch sheet"), run)
+        obj, e = _transaction(d, tr("New notebook page") if notebook is not None
+                              else tr("New sketch sheet"), run)
     finally:
         _remove_temps(temps, keep=path)
     d.recompute()
@@ -896,6 +905,167 @@ def delete_text(sheet, text_id, doc=None):
     return get_sheet(sheet, doc)
 
 
+# ----------------------------------------------------------------------
+#  Tables (spreadsheet ranges)
+# ----------------------------------------------------------------------
+def _spreadsheet(spreadsheet, doc):
+    from . import tables
+    if isinstance(spreadsheet, str):
+        obj = doc.getObject(spreadsheet)
+        if obj is None:
+            matches = [o for o in doc.getObjectsByLabel(spreadsheet) if tables.is_spreadsheet(o)]
+            obj = matches[0] if matches else None
+    else:
+        obj = spreadsheet
+    if obj is None or not tables.is_spreadsheet(obj):
+        raise InvalidArgumentError("%r is not a spreadsheet of document %r"
+                                   % (spreadsheet, doc.Name))
+    if obj.Document is not doc:
+        raise InvalidArgumentError("the spreadsheet and the sheet are in different documents")
+    return obj
+
+
+def _find_table(data, table_id):
+    for e in data.tables():
+        if e.id == table_id:
+            return e
+    raise InvalidArgumentError("no table %r on this sheet" % (table_id,))
+
+
+TABLE_FIELDS = ("x", "y", "w", "range", "grid", "opacity", "rotation", "layer", "render",
+                "locked")
+
+
+def _check_table_fields(fields):
+    from . import tables
+    out = {}
+    for k, v in fields.items():
+        if k not in TABLE_FIELDS:
+            raise InvalidArgumentError("unknown table field %r (fields: %s)"
+                                       % (k, ", ".join(TABLE_FIELDS)))
+        if k in ("x", "y", "rotation"):
+            out[k] = _num(v, k)
+        elif k == "w":
+            out[k] = _num(v, k, 1, 5000)
+        elif k == "opacity":
+            out[k] = _num(v, k, 0, 1)
+        elif k == "range":
+            try:
+                tables.parse_range(v)
+            except ValueError as exc:
+                raise InvalidArgumentError(str(exc))
+            out[k] = str(v).upper().replace(" ", "")
+        elif k == "layer":
+            if v not in model.LAYER_KEYS or v == "underlay":
+                raise InvalidArgumentError("layer must be one of %s"
+                                           % ", ".join(k2 for k2 in model.LAYER_KEYS
+                                                       if k2 != "underlay"))
+            out[k] = v
+        else:
+            if not isinstance(v, bool):
+                raise InvalidArgumentError("%s must be True or False" % k)
+            out[k] = v
+    return out
+
+
+def add_table(sheet, spreadsheet, cell_range=None, x_mm=None, y_mm=None, width_mm=None,
+              grid=True, layer="lines", doc=None):
+    """A range of a FreeCAD spreadsheet drawn as a table on the sheet:
+    shown values (units included), bold / italic / underline, colours,
+    alignment, column widths and row heights (96 pixels per inch). It
+    follows the spreadsheet: read again each time the sheet is written and
+    when its board opens. cell_range: "A1:D12" (None: every non-empty
+    cell); width_mm: width on the sheet (None: natural size, reduced to fit
+    the sheet); top left corner at (x_mm, y_mm), centred by default.
+    Returns the table element."""
+    from . import tables
+    obj = _sheet(sheet, doc)
+    ss = _spreadsheet(spreadsheet, obj.Document)
+    if cell_range is None:
+        cell_range = tables.used_range(ss)
+        if cell_range is None:
+            raise InvalidArgumentError("the spreadsheet %s is empty" % ss.Label)
+    fields = _check_table_fields({"range": cell_range, "grid": grid, "layer": layer})
+    if width_mm is not None:
+        width_mm = _num(width_mm, "width_mm", 1, 5000)
+    x = None if x_mm is None else _num(x_mm, "x_mm")
+    y = None if y_mm is None else _num(y_mm, "y_mm")
+    def change(data):
+        e = table_element(data, ss, fields["range"], x, y, width_mm, fields["grid"],
+                          fields["layer"])
+        data.elements.append(e)
+        return e
+    return _edit(obj, None, tr("Insert table"), change).to_dict()
+
+
+def table_element(data, ss, cell_range, x_mm=None, y_mm=None, width_mm=None, grid=True,
+                  layer="lines"):
+    """New TableElement of a spreadsheet range for `data` (not added):
+    natural size reduced to fit the sheet unless width_mm, centred unless
+    x_mm / y_mm. Shared by the API and the board."""
+    from . import tables
+    e = model.TableElement(data.new_id("tbl"), ss.Name, cell_range, grid=grid, layer=layer)
+    tables.read(e, ss)
+    nw, nh = e.natural_size
+    w = width_mm
+    if w is None:
+        w = nw * min(1.0, 0.9 * data.width / nw, 0.9 * data.height / nh)
+    e.fit_size(w)
+    e.x = (data.width - e.w) / 2.0 if x_mm is None else x_mm
+    e.y = (data.height - e.h) / 2.0 if y_mm is None else y_mm
+    return e
+
+
+def list_tables(sheet, doc=None):
+    """Table elements of a sheet (with their last values)."""
+    from . import sheet as sheet_mod
+    return [e.to_dict() for e in sheet_mod.sheet_data(_sheet(sheet, doc)).tables()]
+
+
+def update_table(sheet, table_id, doc=None, **changes):
+    """Change a table element (fields x, y, w, range, grid, opacity,
+    rotation, layer, render, locked); the height follows the width.
+    Returns the element."""
+    fields = _check_table_fields(changes)
+
+    def change(data):
+        e = _find_table(data, table_id)
+        for k, v in fields.items():
+            if k != "w":
+                setattr(e, k, v)
+        if "range" in fields:            # new range: natural scale, or the given width
+            e.cols, e.w = [], fields.get("w", 0.0)
+        elif "w" in fields:
+            e.fit_size(fields["w"])
+        return e
+    return _edit(sheet, doc, tr("Edit sketch sheet"), change).to_dict()
+
+
+def delete_table(sheet, table_id, doc=None):
+    """Remove a table element."""
+    def change(data):
+        data.elements.remove(_find_table(data, table_id))
+    _edit(sheet, doc, tr("Edit sketch sheet"), change)
+    return get_sheet(sheet, doc)
+
+
+def refresh_tables(sheet, doc=None):
+    """Read the sheet's tables again from their spreadsheets (done anyway
+    each time the sheet is written). Returns the number of tables whose
+    content changed."""
+    from . import sheet as sheet_mod
+    from . import tables
+    obj = _sheet(sheet, doc)
+    data = sheet_mod.sheet_data(obj)
+    if not data.tables():
+        return 0
+    changed = tables.refresh(data, obj.Document)
+    if changed:
+        _ensure_qt()
+        _transaction(obj.Document, tr("Update tables"), lambda: sheet_mod.write(obj, data))
+    return len(changed)
+
+
 def fill_area(sheet, x_mm, y_mm, color=None, opacity=None, tolerance=0.1, gap_mm=1.5,
               boundaries="all", doc=None):
     """Paint bucket: fill the area of the sheet around (x_mm, y_mm), closed
@@ -1048,10 +1218,12 @@ def refresh_underlay(sheet, doc=None):
 
 def sheets_visible(doc=None):
     """True when every sheet's image plane is shown, False when none is,
-    None when mixed or when the document has no sheet."""
+    None when mixed or when the document has no sheet. Notebook pages do
+    not count (they stay off the 3D view)."""
     from . import sheet as sheet_mod
     planes = [o.ImagePlane for o in _doc(doc).Objects
-              if sheet_mod.is_sheet(o) and o.ImagePlane is not None]
+              if sheet_mod.is_sheet(o) and o.ImagePlane is not None
+              and sheet_mod.notebook_of(o) is None]
     if not planes:
         return None
     shown = [bool(p.Visibility) for p in planes]
@@ -1060,8 +1232,8 @@ def sheets_visible(doc=None):
 
 def set_sheets_visible(doc=None, visible=None):
     """Show or hide the image planes of every sheet of the document at once
-    (visible=None: toggle, hiding when all are shown). Returns the number of
-    sheets changed."""
+    (visible=None: toggle, hiding when all are shown), notebook pages
+    excepted. Returns the number of sheets changed."""
     from . import sheet as sheet_mod
     d = _doc(doc)
     if visible is None:
@@ -1071,6 +1243,7 @@ def set_sheets_visible(doc=None, visible=None):
     n = 0
     for o in d.Objects:
         if sheet_mod.is_sheet(o) and o.ImagePlane is not None \
+                and sheet_mod.notebook_of(o) is None \
                 and bool(o.ImagePlane.Visibility) != visible:
             o.ImagePlane.Visibility = visible
             n += 1
@@ -1195,6 +1368,254 @@ def restore_image_view(sheet, image_id, doc=None):
 
 
 # ----------------------------------------------------------------------
+#  Notebooks: pages kept off the 3D scene
+# ----------------------------------------------------------------------
+def _notebook(notebook, doc=None):
+    from . import sheet as sheet_mod
+    if isinstance(notebook, str):
+        d = _doc(doc)
+        obj = d.getObject(notebook)
+        if obj is None:
+            matches = [o for o in d.getObjectsByLabel(notebook) if sheet_mod.is_notebook(o)]
+            obj = matches[0] if matches else None
+        if obj is None:
+            raise SheetNotFoundError("no notebook %r in document %r" % (notebook, d.Name))
+    else:
+        obj = notebook
+    if not sheet_mod.is_notebook(obj):
+        raise SheetNotFoundError("%r is not a Croquis notebook" % getattr(obj, "Name", obj))
+    return obj
+
+
+def _notebook_info(nb):
+    from . import sheet as sheet_mod
+    return {"name": nb.Name, "label": nb.Label, "document": nb.Document.Name,
+            "pages": [{"name": p.Name, "label": p.Label,
+                       "width_mm": float(p.SheetWidth.Value),
+                       "height_mm": float(p.SheetHeight.Value)}
+                      for p in sheet_mod.notebook_pages(nb)]}
+
+
+def _page_index(index):
+    if index is None:
+        return None
+    if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+        raise InvalidArgumentError("index must be a non-negative integer or None, got %r"
+                                   % (index,))
+    return index
+
+
+def list_notebooks(doc=None):
+    """Notebooks of a document, with their pages in order."""
+    from . import sheet as sheet_mod
+    return [_notebook_info(o) for o in _doc(doc).Objects if sheet_mod.is_notebook(o)]
+
+
+def create_notebook(doc=None, label=None):
+    """New empty notebook: a group of pages kept off the 3D scene (their
+    image planes exist, hidden, so files open without the addon). Returns
+    the notebook metadata."""
+    from . import sheet as sheet_mod
+    d = _doc(doc)
+    if label is not None and not isinstance(label, str):
+        raise InvalidArgumentError("label must be a string")
+    nb = _transaction(d, tr("New notebook"), lambda: sheet_mod.create_notebook(d, label))
+    d.recompute()
+    return _notebook_info(nb)
+
+
+def get_notebook(notebook, doc=None):
+    """Metadata of a notebook: name, label, pages in order."""
+    return _notebook_info(_notebook(notebook, doc))
+
+
+def add_notebook_page(notebook, format="A4P", dpi=150, paper="white", label=None,
+                      index=None, width_mm=None, height_mm=None, doc=None):
+    """New page in a notebook, at `index` (None: last). format: key of
+    model.FORMATS, or "custom" with width_mm and height_mm. The page is an
+    ordinary sheet (strokes, pictures, texts, exports) whose image plane is
+    hidden. Returns the sheet metadata."""
+    from . import sheet as sheet_mod
+    nb = _notebook(notebook, doc)
+    d = nb.Document
+    size = None
+    if format == "custom":
+        size = (_num(width_mm, "width_mm", 10, 5000), _num(height_mm, "height_mm", 10, 5000))
+    elif format not in [k for k, _l, _w, _h in model.FORMATS]:
+        raise InvalidArgumentError("format must be one of %s or custom, got %r"
+                                   % (", ".join(k for k, _l, _w, _h in model.FORMATS), format))
+    _check_sheet_args(dpi, paper, "XZ")
+    index = _page_index(index)
+    _ensure_qt()
+
+    def run():
+        obj = sheet_mod.create_sheet(d, format, dpi, paper, "XZ",
+                                     label or tr("Page {n}").format(
+                                         n=len(sheet_mod.notebook_pages(nb)) + 1),
+                                     size=size)
+        sheet_mod.put_in_notebook(obj, nb, index)
+        return obj
+    obj = _transaction(d, tr("New notebook page"), run)
+    d.recompute()
+    return _sheet_info(obj)
+
+
+def move_to_notebook(sheet, notebook, index=None, doc=None):
+    """Make a sheet a page of a notebook at `index` (None: last), its image
+    plane hidden; also reorders a page within its notebook. Returns the
+    sheet metadata."""
+    from . import sheet as sheet_mod
+    obj = _sheet(sheet, doc)
+    nb = _notebook(notebook, doc if doc is not None else obj.Document)
+    if nb.Document is not obj.Document:
+        raise InvalidArgumentError("the sheet and the notebook are in different documents")
+    index = _page_index(index)
+    _transaction(obj.Document, tr("Move to notebook"),
+                 lambda: sheet_mod.put_in_notebook(obj, nb, index))
+    obj.Document.recompute()
+    return _sheet_info(obj)
+
+
+def remove_from_notebook(sheet, doc=None):
+    """Take a page out of its notebook: it becomes a sheet of the 3D scene
+    again, image plane shown. Returns the sheet metadata."""
+    from . import sheet as sheet_mod
+    obj = _sheet(sheet, doc)
+    if sheet_mod.notebook_of(obj) is None:
+        raise InvalidArgumentError("%s is not a notebook page" % obj.Name)
+    _transaction(obj.Document, tr("Show in 3D"), lambda: sheet_mod.take_out_of_notebook(obj))
+    obj.Document.recompute()
+    return _sheet_info(obj)
+
+
+SCREEN_PX_PER_MM = 96.0 / 25.4     # natural size of a picture without DPI (screen)
+
+
+def add_notebook_page_from_image(notebook, path, dpi=150, paper="white", long_side_mm=None,
+                                 label=None, index=None, doc=None):
+    """New notebook page shaped like the picture, the picture filling it
+    (screenshots, catalogue scans). long_side_mm: size of the long side;
+    None: the natural size of a screen picture (96 pixels per inch),
+    between 50 and 297 mm. Returns {"sheet": metadata, "image": element}."""
+    from . import images
+    nb = _notebook(notebook, doc)
+    if not isinstance(path, str) or not os.path.isfile(path):
+        raise InvalidArgumentError("no image file %r" % (path,))
+    _check_sheet_args(dpi, paper, "XZ")
+    index = _page_index(index)
+    _ensure_qt()
+    try:
+        img = images.read(path)
+    except ValueError as exc:
+        raise InvalidArgumentError(str(exc))
+    long_px = float(max(img.width(), img.height()))
+    if long_side_mm is None:
+        long_side_mm = min(297.0, max(50.0, long_px / SCREEN_PX_PER_MM))
+    long_side_mm = _num(long_side_mm, "long_side_mm", 10, 5000)
+    k = long_side_mm / long_px
+    size = (round(img.width() * k, 2), round(img.height() * k, 2))
+    from . import sheet as sheet_mod
+    obj, e = _sheet_with_picture(nb.Document, img, path, size, dpi, paper, "XZ",
+                                 label or tr("Page {n}").format(
+                                     n=len(sheet_mod.notebook_pages(nb)) + 1),
+                                 notebook=nb, index=index)
+    return {"sheet": _sheet_info(obj), "image": _image_out(e)}
+
+
+def export_notebook_pdf(notebook, path, dpi=300, doc=None):
+    """Write every page of a notebook, in order, to one PDF (as
+    export_pdf). Returns the path."""
+    from . import sheet as sheet_mod
+    nb = _notebook(notebook, doc)
+    pages = sheet_mod.notebook_pages(nb)
+    if not pages:
+        raise InvalidArgumentError("the notebook %s has no page" % nb.Name)
+    return export_pdf(pages, path, dpi)
+
+
+# ----------------------------------------------------------------------
+#  TechDraw
+# ----------------------------------------------------------------------
+def _techdraw():
+    from . import techdraw
+    if not techdraw.available():
+        raise ModuleUnavailableError("the TechDraw module is not available")
+    return techdraw
+
+
+def _td_view_out(view):
+    from . import techdraw
+    page = techdraw.page_of(view)
+    return {"view": view.Name, "label": view.Label,
+            "page": page.Name if page is not None else None,
+            "sheet": getattr(view, techdraw.SHEET_PROP).Name,
+            "scale": float(getattr(view, techdraw.SCALE_PROP)),
+            "x_mm": float(view.X.Value), "y_mm": float(view.Y.Value),
+            "width_mm": float(view.Width), "height_mm": float(view.Height)}
+
+
+def send_to_techdraw(sheet, page=None, scale=None, x_mm=None, y_mm=None, template=None,
+                     label=None, doc=None):
+    """Show a sheet (or notebook page) on a TechDraw page, kept up to date
+    when the sheet changes. page: an existing TechDraw page (object, Name or
+    Label), or None for a new page with `template` (an SVG file; None: the
+    TechDraw default template, else an A4 landscape one). scale: size on
+    the page of one millimetre of the sheet (None: fitted on the page, at
+    most 1). x_mm, y_mm: centre of the view
+    from the page's bottom left corner (default: the page centre). The view
+    is a plain TechDraw image view holding a copy of the render, so the
+    page opens without the addon. Returns the view metadata."""
+    obj = _sheet(sheet, doc)
+    td = _techdraw()
+    d = obj.Document
+    if scale is not None:
+        scale = _num(scale, "scale", 0.001, 1000)
+    x = None if x_mm is None else _num(x_mm, "x_mm")
+    y = None if y_mm is None else _num(y_mm, "y_mm")
+    if template is not None and (not isinstance(template, str)
+                                 or not os.path.isfile(template)):
+        raise InvalidArgumentError("no template file %r" % (template,))
+    target = None
+    if page is not None:
+        target = d.getObject(page) if isinstance(page, str) else page
+        if target is None and isinstance(page, str):
+            matches = [o for o in d.getObjectsByLabel(page) if td.is_page(o)]
+            target = matches[0] if matches else None
+        if target is None or not td.is_page(target):
+            raise InvalidArgumentError("%r is not a TechDraw page" % (page,))
+        if target.Document is not d:
+            raise InvalidArgumentError("the sheet and the page are in different documents")
+    _ensure_qt()
+
+    def run():
+        pg = target if target is not None else td.new_page(d, template)
+        return td.add_view(obj, pg, scale, x, y, label)
+    view = _transaction(d, tr("Send to TechDraw"), run)
+    d.recompute()
+    return _td_view_out(view)
+
+
+def list_techdraw_views(sheet, doc=None):
+    """TechDraw views showing a sheet: view, page, scale, position, size."""
+    from . import techdraw
+    return [_td_view_out(v) for v in techdraw.views_of(_sheet(sheet, doc))]
+
+
+def update_techdraw_views(sheet, doc=None):
+    """Give the sheet's TechDraw views its current image (done anyway each
+    time the sheet is written). Returns the number of views."""
+    from . import techdraw
+    obj = _sheet(sheet, doc)
+    views = techdraw.views_of(obj)
+    if views:
+        _ensure_qt()
+        _transaction(obj.Document, tr("Update TechDraw views"),
+                     lambda: techdraw.refresh_views(obj))
+        obj.Document.recompute()
+    return len(views)
+
+
+# ----------------------------------------------------------------------
 #  Rendering
 # ----------------------------------------------------------------------
 def render_png(sheet, path=None, include_underlay=False, dpi=None, doc=None):
@@ -1253,7 +1674,11 @@ PUBLIC = ["list_sheets", "create_sheet", "get_sheet", "regenerate", "set_paper",
           "refresh_underlay", "clear_underlay", "set_scale", "resize_sheet", "sheets_visible",
           "set_sheets_visible", "create_sheet_on_face", "add_text", "list_texts",
           "edit_text", "delete_text", "fill_area", "set_background", "render_png",
-          "export_png", "export_pdf", "describe"]
+          "export_png", "export_pdf", "add_table", "list_tables", "update_table",
+          "delete_table", "refresh_tables", "list_notebooks", "create_notebook", "get_notebook",
+          "add_notebook_page", "add_notebook_page_from_image", "move_to_notebook",
+          "remove_from_notebook", "export_notebook_pdf", "send_to_techdraw", "list_techdraw_views",
+          "update_techdraw_views", "describe"]
 
 GUI_ONLY = ["capture_3d_view", "restore_image_view", "capture_underlay", "refresh_underlay"]
 

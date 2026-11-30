@@ -170,8 +170,61 @@ Croquis/
 - Outil flèche, zones de texte et légendes.
 - Toujours prévus : ellipses guidées, grilles de perspective, rehauts avancés.
 
-**v0.4 et au-delà**
-- Export SVG, envoi vers TechDraw.
+**v0.4 : formes, remplissage, fond modifiable**
+- Formes stylées (cercle, ellipse, rectangle, arc), croquis sur une face, outil échelle.
+- Pot de peinture, fond changé après coup, couleurs transparentes, palettes intégrées.
+
+**v0.5 : carnet de notes hors 3D (+ lien TechDraw)**
+
+Origine : un utilisateur du forum voulait une image dans un Spreadsheet, pour
+garder sous la main des scans de catalogues fournisseurs, des pages de
+formules ou des croquis à main levée pendant la conception.
+
+Pas d'image dans le Spreadsheet :
+- une cellule ne contient que du texte, un nombre ou une expression ;
+- un widget Qt superposé à la vue tableau serait fragile (défilement, zoom,
+  colonnes, internes de FreeCAD) ;
+- un FreeCAD sans l'addon ouvrirait un tableau vide, contraire à la règle
+  « ouvrable sans l'addon ».
+
+*Carnet (pages hors scène 3D).* Le besoin réel est un carnet de notes dans le
+document. Déjà là : planche dans un onglet, `Ctrl+V`, glisser-déposer,
+nouvelle feuille depuis le presse-papiers, textes, flèches, légendes, export
+PDF de plusieurs feuilles. À faire :
+- commande *Nouvelle page de carnet* : une feuille sans plan d'image visible
+  dans la 3D (plan créé mais masqué, ou absent, à trancher : le PNG doit
+  rester stocké pour un FreeCAD sans l'addon) ;
+- objet *Carnet* dans l'arbre (`App::DocumentObjectGroup`, lisible sans
+  l'addon) qui regroupe les pages dans l'ordre ;
+- export PDF du carnet entier ;
+- éventuellement des pages A4 portrait qui défilent (notes longues, captures
+  empilées) ;
+- API d'abord (`create_notebook`, `add_notebook_page`,
+  `export_notebook_pdf`, à affiner), tests freecad, vanilla et gui ;
+- textes traduits, README et guide d'utilisation mis à jour.
+
+*Export vers TechDraw.* Une page TechDraw affiche nativement un tableur
+(`DrawViewSpreadsheet`) et une image (`DrawViewImage`). Poser le PNG d'une
+feuille ou d'une page de carnet sur une page TechDraw, mis à jour quand la
+feuille change : l'utilisateur combine tableau de valeurs, notes et cartouche
+sur une page imprimable, lisible dans FreeCAD seul.
+
+Priorité : le carnet en 0.5, l'export TechDraw ensuite (ou dans la même
+version s'il reste simple).
+
+*Choix faits (0.5).* Le plan d'image d'une page est créé mais masqué : le
+PNG reste dans un `Image::ImagePlane` standard, lisible sans l'addon. Le
+carnet est un `App::DocumentObjectGroup` marqué par la propriété
+`CroquisNotebook`, et l'appartenance au groupe fait la page (aucun état en
+plus). Côté TechDraw, la vue est un `DrawViewImage` ordinaire : son image
+est une copie incluse dans le document (`ImageIncluded`), dimensionnée à
+partir des pixels (TechDraw dessine 10 unités de scène par pixel × `Scale`,
+sans tenir compte des dpi), et deux propriétés dynamiques
+(`CroquisSheet`, `CroquisScale`) la relient à la feuille, mise à jour à
+chaque écriture. Les deux arrivent dans la même version.
+
+**Au-delà**
+- Export SVG.
 - Pointe biseautée sensible à l'inclinaison, palettes personnalisées.
 
 ## 9. Risques et points à vérifier
@@ -180,4 +233,5 @@ Croquis/
 - **Fluidité** : le rendu Python peut ralentir sur les grandes planches. Les tuiles et le cache sont indispensables dès la v0.1.
 - **Qt5 / Qt6** : passer par le module `PySide` de FreeCAD et éviter les API qui diffèrent entre les deux.
 - **Poids des fichiers** : un PNG haute résolution par croquis alourdit le `.FCStd`. Prévoir une résolution par défaut raisonnable.
+- **TechDraw, `DrawViewImage`** (vérifié) : `ImageFile` est un chemin, mais chaque changement copie le fichier dans `ImageIncluded`, inclus dans le `.FCStd` ; c'est lui qui est dessiné. La page marche donc sans l'addon et après un déplacement du fichier.
 - **Rendu du feutre** : la règle « un trait ne fonce pas sur lui-même » est ce qui fait la différence entre un vrai rendu Copic et un simple pinceau transparent. C'est le point à soigner en priorité.

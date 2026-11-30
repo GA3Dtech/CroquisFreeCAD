@@ -597,7 +597,7 @@ class EditTool(Tool):
 
     def _is_image(self, obj=None):
         obj = self.selection if obj is None else obj
-        return getattr(obj, "kind", None) in ("image", "text")
+        return getattr(obj, "kind", None) in ("image", "text", "table")
 
     def _shape(self, obj=None):
         obj = self.selection if obj is None else obj

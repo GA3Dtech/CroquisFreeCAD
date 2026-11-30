@@ -291,11 +291,14 @@ def test_fill_tool_on_the_board(board):
     QtCore, _g, _w, _t = qt()
     obj, b = board
     c = b.canvas
+    c.set_tool("line")
+    process(10)
     for a, z in (((30, 30), (150, 30)), ((150, 30), (150, 110)), ((150, 110), (30, 110)),
                  ((30, 110), (30, 30))):
         c.set_tool("line")
         pa, pz = c.to_widget(a), c.to_widget(z)
         drag(c, [(pa.x(), pa.y()), (pz.x(), pz.y())])
+    assert [s.tool for s in c.sheet.strokes] == ["line"] * 4    # a closed rectangle
     key(c, QtCore.Qt.Key_B)
     assert c.tool == "fill" and not b.size_spin.isEnabled()
     b.options_bridge.setValue("fill_tolerance", 20)

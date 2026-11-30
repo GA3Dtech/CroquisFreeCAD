@@ -22,6 +22,8 @@ are given in English.
 - [A sheet from the clipboard, at scale](#a-sheet-from-the-clipboard-at-scale)
 - [Capturing the 3D view](#capturing-the-3d-view)
 - [Back in 3D](#back-in-3d)
+- [Notebook](#notebook)
+- [TechDraw](#techdraw)
 - [Exports](#exports)
 - [Preferences](#preferences)
 
@@ -200,6 +202,70 @@ in the tree to reopen its board.
 
 ![Intent sketch placed in the scene, model built over it](images/01_overpaint_sketch_over_model.png)
 
+## Notebook
+
+Some pages belong to the design but not to the 3D scene: a supplier's
+catalogue page, a sheet of formulas, quick notes. Keep them in a
+**notebook**.
+
+- **New notebook page** adds an A4 portrait page to the selected notebook
+  (or to the document's first one, or to a new notebook) and opens its
+  board. Paste a scan with `Ctrl+V`, write, draw, as on any sheet.
+
+  ![A sketch on a notebook page](images/28_notebook_page_sketch.png)
+
+- **New sheet from clipboard** with a notebook (or one of its pages)
+  selected makes the clipboard picture a new page.
+- **Move to notebook** (menu or tree context menu) turns selected sheets
+  into pages; **Show in 3D** puts pages back in the scene.
+- **Export sheets as PDF** with the notebook selected writes every page,
+  in order, into one PDF.
+- **Screen capture** freezes the screen: drag a rectangle over anything
+  (a TechDraw view, a web page, a PDF, another application); `Esc` or a
+  right click cancels. The picture goes onto the open board at its size
+  on screen, else onto a new notebook page shaped like it. To capture an
+  application hidden behind FreeCAD, tick *Hide FreeCAD while capturing
+  the screen* in the preferences. On Wayland, where the system refuses a
+  capture of the whole screen, only FreeCAD's window is offered. A capture
+  is a picture: take it again when the source changes.
+
+  ![A notebook page with screen captures, arrows and a sketch](images/27_notebook_page_captures.png)
+
+- **Insert table…** (board toolbar, or the command with a sheet selected)
+  puts cells of a spreadsheet of the document on the page: choose the
+  spreadsheet and the range (`A1:D12`; empty: every filled cell). The
+  table shows the values with their units and style, column widths and
+  row heights; it is read again each time the sheet is written and when
+  its board opens, so it follows the spreadsheet. Move, resize and rotate
+  it with the edit tool (`V`); its panel changes the cells and the grid.
+  In the PDF it stays vector. Merged cells show as separate cells.
+
+  ![A table of the spreadsheet on a notebook page, selected, with its panel](images/26_notebook_page_table.png)
+
+The notebook is a plain group under *Croquis* in the tree. Its pages keep
+their image plane, hidden, so the file opens in any FreeCAD with the
+pages' pictures. *Show / hide the sketches* leaves them hidden.
+
+![The notebook in the tree, its pages off the 3D view](images/25_notebook_in_tree.png)
+
+## TechDraw
+
+**Send to TechDraw** puts the selected sheet or notebook page on the
+selected TechDraw page, or on a new A4 landscape page, fitted on it, and
+opens the page. Add a spreadsheet view, views of the model and the title
+block there: values, notes and sketches on one printable page.
+
+![A notebook page on a TechDraw page, with a dimensioned view and a spreadsheet view](images/29_techdraw_page.png)
+
+The view follows the sheet: each time the sheet is written (board closed,
+*Update 3D*, document saved), the page shows the new picture. It is a
+plain TechDraw image view holding a copy of the picture in the document,
+at the sheet's size in mm times its scale, so the page shows it without
+Croquis and after the file is moved. Its *Croquis Scale* property is the
+size on the page (1 = true size); TechDraw's own *Scale* is computed from
+it. After editing *Croquis Scale*, the view takes it the next time the
+sheet is written (or with `api.update_techdraw_views`).
+
 ## Exports
 
 **Export sheets as PDF** saves the selected sheets as one PDF, a page per
@@ -218,6 +284,8 @@ paper is transparent).
 - **New sheets**: default format, resolution, paper and image plane.
 - **3D view**: live update of the 3D view after each change, and the guide
   of *Sketch on a face*.
+- **Screen capture**: hide FreeCAD during the capture, to reach the
+  applications behind it.
 - **Pen input**: pressure curve, pressure simulated from mouse speed,
   stroke smoothing.
 

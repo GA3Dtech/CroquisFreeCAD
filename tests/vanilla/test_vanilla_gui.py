@@ -39,7 +39,9 @@ def test_image_plane_displayed(path, tmp_path):
         # some versions (1.1) build the image plane's scene when the view
         # shows it: show the view and let it draw first
         Gui.setActiveDocument(doc.Name)
-        view = Gui.ActiveDocument.ActiveView
+        # the 3D view (a TechDraw page of the document may be the active view)
+        views = Gui.ActiveDocument.mdiViewsOfType("Gui::View3DInventor")
+        view = views[0] if views else Gui.ActiveDocument.ActiveView
         view.fitAll()
         from PySide import QtWidgets
         for _i in range(5):
