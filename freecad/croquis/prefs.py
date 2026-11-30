@@ -50,6 +50,7 @@ DEFAULTS = {
     "CaptureHideSheets": True,
     "LiveUpdate": True,             # the 3D view follows the board after each change
     "FaceGuide": "shaded",          # Sketch on a face: none / edges / wireframe / shaded
+    "ScreenCaptureHideFreeCAD": False,  # Screen capture: FreeCAD minimized during the grab
 }
 
 
@@ -175,6 +176,16 @@ class PreferencePage(object):
         f.addRow(tr("Sketch on a face, 3D guide:"), self.face_guide)
         lay.addWidget(g)
 
+        # --- screen capture
+        g = QtWidgets.QGroupBox(tr("Screen capture"))
+        f = QtWidgets.QFormLayout(g)
+        self.hide_freecad = QtWidgets.QCheckBox(tr("Hide FreeCAD while capturing the screen"))
+        self.hide_freecad.setToolTip(tr("To capture another application behind FreeCAD's "
+                                        "window. Off: FreeCAD stays visible (TechDraw pages, "
+                                        "spreadsheets, 3D view)."))
+        f.addRow(self.hide_freecad)
+        lay.addWidget(g)
+
         # --- input
         g = QtWidgets.QGroupBox(tr("Pen input"))
         f = QtWidgets.QFormLayout(g)
@@ -208,6 +219,7 @@ class PreferencePage(object):
         self.smoothing.setValue(get("Smoothing"))
         self.live.setChecked(get("LiveUpdate"))
         select_data(self.face_guide, get("FaceGuide"))
+        self.hide_freecad.setChecked(get("ScreenCaptureHideFreeCAD"))
 
     def saveSettings(self):
         put("Language", self.language.currentData())
@@ -221,6 +233,7 @@ class PreferencePage(object):
         put("Smoothing", self.smoothing.value())
         put("LiveUpdate", self.live.isChecked())
         put("FaceGuide", self.face_guide.currentData())
+        put("ScreenCaptureHideFreeCAD", self.hide_freecad.isChecked())
 
 
 def register():

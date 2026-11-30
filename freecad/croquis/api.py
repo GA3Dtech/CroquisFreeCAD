@@ -675,10 +675,11 @@ def _remove_temps(paths, keep=None):
 
 
 def _sheet_with_picture(d, img, path, size, dpi, paper, plane, label, camera=None,
-                        placement=None, scale=None):
+                        placement=None, scale=None, notebook=None, index=None):
     """New sheet of `size` mm with the picture filling it, as ONE
     transaction (optionally at `placement`, image plane scaled by
-    `scale`). Returns (sheet object, element)."""
+    `scale`, or as a page of `notebook` at `index`). Returns (sheet
+    object, element)."""
     from . import sheet as sheet_mod
     temps = []
 
@@ -693,9 +694,12 @@ def _sheet_with_picture(d, img, path, size, dpi, paper, plane, label, camera=Non
         data.elements.append(e)
         temps.append(data.files[e.file])
         sheet_mod.write(obj, data)
+        if notebook is not None:
+            sheet_mod.put_in_notebook(obj, notebook, index)
         return obj, e
     try:
-        obj, e = _transaction(d, tr("New sketch sheet"), run)
+        obj, e = _transaction(d, tr("New notebook page") if notebook is not None
+                              else tr("New sketch sheet"), run)
     finally:
         _remove_temps(temps, keep=path)
     d.recompute()
@@ -1323,6 +1327,40 @@ def remove_from_notebook(sheet, doc=None):
     return _sheet_info(obj)
 
 
+SCREEN_PX_PER_MM = 96.0 / 25.4     # natural size of a picture without DPI (screen)
+
+
+def add_notebook_page_from_image(notebook, path, dpi=150, paper="white", long_side_mm=None,
+                                 label=None, index=None, doc=None):
+    """New notebook page shaped like the picture, the picture filling it
+    (screenshots, catalogue scans). long_side_mm: size of the long side;
+    None: the natural size of a screen picture (96 pixels per inch),
+    between 50 and 297 mm. Returns {"sheet": metadata, "image": element}."""
+    from . import images
+    nb = _notebook(notebook, doc)
+    if not isinstance(path, str) or not os.path.isfile(path):
+        raise InvalidArgumentError("no image file %r" % (path,))
+    _check_sheet_args(dpi, paper, "XZ")
+    index = _page_index(index)
+    _ensure_qt()
+    try:
+        img = images.read(path)
+    except ValueError as exc:
+        raise InvalidArgumentError(str(exc))
+    long_px = float(max(img.width(), img.height()))
+    if long_side_mm is None:
+        long_side_mm = min(297.0, max(50.0, long_px / SCREEN_PX_PER_MM))
+    long_side_mm = _num(long_side_mm, "long_side_mm", 10, 5000)
+    k = long_side_mm / long_px
+    size = (round(img.width() * k, 2), round(img.height() * k, 2))
+    from . import sheet as sheet_mod
+    obj, e = _sheet_with_picture(nb.Document, img, path, size, dpi, paper, "XZ",
+                                 label or tr("Page {n}").format(
+                                     n=len(sheet_mod.notebook_pages(nb)) + 1),
+                                 notebook=nb, index=index)
+    return {"sheet": _sheet_info(obj), "image": _image_out(e)}
+
+
 def export_notebook_pdf(notebook, path, dpi=300, doc=None):
     """Write every page of a notebook, in order, to one PDF (as
     export_pdf). Returns the path."""
@@ -1476,8 +1514,8 @@ PUBLIC = ["list_sheets", "create_sheet", "get_sheet", "regenerate", "set_paper",
           "set_sheets_visible", "create_sheet_on_face", "add_text", "list_texts",
           "edit_text", "delete_text", "fill_area", "set_background", "render_png",
           "export_png", "export_pdf", "list_notebooks", "create_notebook", "get_notebook",
-          "add_notebook_page", "move_to_notebook", "remove_from_notebook",
-          "export_notebook_pdf", "send_to_techdraw", "list_techdraw_views",
+          "add_notebook_page", "add_notebook_page_from_image", "move_to_notebook",
+          "remove_from_notebook", "export_notebook_pdf", "send_to_techdraw", "list_techdraw_views",
           "update_techdraw_views", "describe"]
 
 GUI_ONLY = ["capture_3d_view", "restore_image_view", "capture_underlay", "refresh_underlay"]

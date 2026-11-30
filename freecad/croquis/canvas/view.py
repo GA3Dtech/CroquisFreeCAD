@@ -636,11 +636,12 @@ class SheetCanvas(QtWidgets.QWidget):
         self.undo_stack.push(undo.ReplaceElement(self, e, new, merge_key))
         self.settingsChanged.emit()
 
-    def add_picture(self, img, path=None, centre_mm=None, camera=None):
+    def add_picture(self, img, path=None, centre_mm=None, camera=None, width_mm=None):
         """New image element from a QImage (paste, drop, capture): fitted
-        in the sheet, or centred on centre_mm. Returns the element."""
+        in the sheet (or `width_mm` wide), centred on centre_mm if given.
+        Returns the element."""
         from .. import api
-        e = api.image_element(self.sheet, img, path, camera=camera)
+        e = api.image_element(self.sheet, img, path, width_mm=width_mm, camera=camera)
         if centre_mm is not None:
             e.x, e.y = centre_mm[0] - e.w / 2.0, centre_mm[1] - e.h / 2.0
         self.undo_stack.push(undo.AddElement(self, e))

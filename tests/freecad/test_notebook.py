@@ -197,3 +197,38 @@ def test_techdraw_file_for_vanilla(doc, td, output_dir):
 def test_module_unavailable_error_is_typed():
     assert issubclass(errors.ModuleUnavailableError, errors.CroquisError)
     assert App.Version()       # (the TechDraw tests above need the module)
+
+
+def _picture(tmp_path, w, h):
+    from freecad.croquis.qt import QtGui
+    img = QtGui.QImage(w, h, QtGui.QImage.Format_RGB32)
+    img.fill(QtGui.QColor(30, 90, 160))
+    path = str(tmp_path / ("pic_%dx%d.png" % (w, h)))
+    img.save(path)
+    return path
+
+
+def test_notebook_page_from_image(doc, tmp_path):
+    nb = api.create_notebook(doc)
+    count = doc.UndoCount
+    res = api.add_notebook_page_from_image(nb["name"], _picture(tmp_path, 480, 240), doc=doc)
+    assert doc.UndoCount == count + 1                         # one undo step
+    page = res["sheet"]
+    assert page["notebook"] == nb["name"] and page["images"] == 1
+    # natural size of a screen picture: 96 pixels per inch
+    assert page["width_mm"] == pytest.approx(480 * 25.4 / 96, abs=0.01)
+    assert page["height_mm"] == pytest.approx(240 * 25.4 / 96, abs=0.01)
+    assert doc.getObject(page["name"]).ImagePlane.Visibility is False
+    big = api.add_notebook_page_from_image(nb["name"], _picture(tmp_path, 3000, 1000),
+                                           index=0, doc=doc)["sheet"]
+    assert big["width_mm"] == pytest.approx(297)              # at most A4
+    small = api.add_notebook_page_from_image(nb["name"], _picture(tmp_path, 60, 40),
+                                             doc=doc)["sheet"]
+    assert small["width_mm"] == pytest.approx(50)             # at least 50 mm
+    given = api.add_notebook_page_from_image(nb["name"], _picture(tmp_path, 200, 100),
+                                             long_side_mm=120, doc=doc)["sheet"]
+    assert (given["width_mm"], given["height_mm"]) == (pytest.approx(120), pytest.approx(60))
+    names = [p["name"] for p in api.get_notebook(nb["name"], doc=doc)["pages"]]
+    assert names[0] == big["name"] and names[1] == page["name"]
+    with pytest.raises(errors.InvalidArgumentError):
+        api.add_notebook_page_from_image(nb["name"], str(tmp_path / "none.png"), doc=doc)

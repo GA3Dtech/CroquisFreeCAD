@@ -237,6 +237,70 @@ def show_in_3d():
 
 
 # ----------------------------------------------------------------------
+#  Screen capture
+# ----------------------------------------------------------------------
+def deliver_capture(img, board=None, doc=None, notebook=None):
+    """A captured picture: on the board when one was active, else on a new
+    notebook page (the given notebook, else the first, else a new one),
+    at its size on screen (96 pixels per inch, at most the sheet / A4).
+    Returns the image element (board) or the page object."""
+    import os
+
+    from . import api, images, prefs, sheet
+    ratio = img.devicePixelRatio() or 1.0
+    w_px, h_px = img.width() / ratio, img.height() / ratio
+    if board is not None:
+        c = board.canvas
+        w_mm = w_px / api.SCREEN_PX_PER_MM
+        h_mm = h_px / api.SCREEN_PX_PER_MM
+        fits = w_mm <= 0.9 * c.sheet.width and h_mm <= 0.9 * c.sheet.height
+        return c.add_picture(img, width_mm=w_mm if fits else None)
+    doc = doc or App.ActiveDocument
+    nb = notebook
+    if nb is None:
+        nb = next((o for o in doc.Objects if sheet.is_notebook(o)), None)
+    if nb is None:
+        nb = doc.getObject(api.create_notebook(doc)["name"])
+    path = images.save_temp(img, "croquis_screen")
+    try:
+        long_mm = min(297.0, max(50.0, max(w_px, h_px) / api.SCREEN_PX_PER_MM))
+        res = api.add_notebook_page_from_image(nb, path, dpi=int(prefs.get("SheetDpi")),
+                                               long_side_mm=long_mm,
+                                               label=tr("Screen capture"))
+    finally:
+        os.remove(path)
+    obj = doc.getObject(res["sheet"]["name"])
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(obj)
+    sheet.open_board(obj)
+    return obj
+
+
+def screen_capture():
+    """Freeze the screen, drag a rectangle: the picture goes to the open
+    board, else to a new notebook page."""
+    from . import prefs, screen, sheet
+    board = sheet.active_board()
+    doc = App.ActiveDocument
+    nb = selected_notebook()
+
+    def done(img, whole):
+        if img is None or img.isNull():
+            return
+        if not whole:
+            App.Console.PrintWarning(tr("Croquis: the system refused a capture of the "
+                                        "whole screen; only FreeCAD's window was "
+                                        "captured.") + "\n")
+        try:
+            deliver_capture(img, board, doc, nb)
+        except Exception as exc:
+            import traceback
+            App.Console.PrintError("Croquis: %s\n%s\n" % (exc, traceback.format_exc()))
+    screen.pick_region(done, hide_freecad=bool(prefs.get("ScreenCaptureHideFreeCAD")),
+                       hint=tr("Drag over the area to capture. Esc or right click: cancel."))
+
+
+# ----------------------------------------------------------------------
 #  TechDraw
 # ----------------------------------------------------------------------
 def _selected_page():
@@ -543,6 +607,10 @@ def register():
             show_in_3d, "ShowIn3D.svg", tr("Show in 3D"),
             tr("Take the selected notebook pages out of the notebook: their image plane "
                "shows in the 3D view again"), needs=lambda: bool(_pages()))),
+        ("Croquis_ScreenCapture", _Command(
+            screen_capture, "ScreenCapture.svg", tr("Screen capture"),
+            tr("Drag over any part of the screen (a TechDraw view, a web page, a PDF...): "
+               "the picture goes to the open drawing board, else to a new notebook page"))),
         ("Croquis_SendToTechDraw", _Command(
             send_to_techdraw, "SendToTechDraw.svg", tr("Send to TechDraw"),
             tr("Put the selected sheet on the selected TechDraw page (else a new page), "
@@ -557,6 +625,7 @@ def register():
     for name in ("Croquis_MoveToNotebook", "Croquis_ShowIn3D"):
         TOOLBAR.remove(name)                    # menu and context menu
     for name, after in (("Croquis_NewNotebookPage", "Croquis_NewSheetFromClipboard"),
+                        ("Croquis_ScreenCapture", "Croquis_NewNotebookPage"),
                         ("Croquis_SendToTechDraw", "Croquis_ExportPng")):
         for lst in (TOOLBAR, MENU):
             lst.remove(name)
