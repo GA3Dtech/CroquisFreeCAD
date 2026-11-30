@@ -266,7 +266,11 @@ def image_model(canvas):
     def getter(name, scale=1.0, default=0):
         def get():
             e = img()
-            return default if e is None else getattr(e, name) * scale
+            if e is None:
+                return default
+            v = getattr(e, name)
+            # booleans stay booleans (QML switches compare with true)
+            return v if isinstance(v, bool) or scale == 1.0 else v * scale
         return get
 
     def setter(name, scale=1.0):
@@ -339,7 +343,8 @@ def image_model(canvas):
               tip=tr("Off: the picture only helps while drawing")),
         Param("locked", tr("Locked"), "bool", getter("locked", default=False),
               lambda v: c.set_image(locked=bool(v)),
-              tip=tr("A locked picture can no longer be selected on the board")),
+              tip=tr("A locked picture can no longer be selected on the board; "
+                     "Unlock all, in the board's toolbar, frees it")),
         Param("rotation", tr("Rotation:"), "number", getter("rotation"), setter("rotation"),
               min=-180, max=180, step=5, decimals=1, unit="°"),
         Param("width", tr("Width:"), "number", getter("w"), set_width, min=1, max=5000,

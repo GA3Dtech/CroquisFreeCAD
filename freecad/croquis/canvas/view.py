@@ -555,6 +555,25 @@ class SheetCanvas(QtWidgets.QWidget):
         p.drawImage(QtCore.QRectF(-e.w * k / 2.0, -e.h * k / 2.0, e.w * k, e.h * k), img)
         p.restore()
 
+    def locked_elements(self):
+        return [e for e in self.sheet.elements if getattr(e, "locked", False)]
+
+    def unlock_all(self):
+        """Every locked picture, table and text selectable again (one undo
+        step). Returns how many were unlocked."""
+        locked = self.locked_elements()
+        if not locked:
+            return 0
+        self.undo_stack.beginMacro(tr("Unlock all"))
+        try:
+            for e in locked:
+                new = e.copy()
+                new.locked = False
+                self.undo_stack.push(undo.ReplaceElement(self, e, new))
+        finally:
+            self.undo_stack.endMacro()
+        return len(locked)
+
     def set_image(self, merge_key=None, index=None, **changes):
         """Change the selected image element (one undo step, consecutive
         changes of one setting merged)."""
@@ -1382,6 +1401,10 @@ class SheetBoard(QtWidgets.QWidget):
         a = tb.addAction(QtGui.QIcon(icon("InsertImage.svg")), tr("Insert image…"))
         a.setToolTip(tr("Put a picture on the sheet (also Ctrl+V or drag and drop)"))
         a.triggered.connect(self.insert_image)
+        self.unlock_action = tb.addAction(tr("Unlock all"))
+        self.unlock_action.setToolTip(tr("Make the locked pictures, tables and texts "
+                                         "selectable again"))
+        self.unlock_action.triggered.connect(lambda: self.canvas.unlock_all())
         a = tb.addAction(QtGui.QIcon(icon("InsertTable.svg")), tr("Insert table…"))
         a.setToolTip(tr("Put cells of a spreadsheet of the document on the sheet, as a table "
                         "that follows the spreadsheet"))
@@ -1469,6 +1492,12 @@ class SheetBoard(QtWidgets.QWidget):
         self.size_spin.setEnabled(self.size_spin.isEnabled() and c.tool != "fill")
 
     def _sync_status(self):
+        try:
+            self.unlock_action.setEnabled(bool(self.canvas.locked_elements()))
+        except AttributeError:                      # toolbar not built yet
+            pass
+        except RuntimeError:                        # board closing: nothing to show
+            return
         s = self.sheet
         w, h = s.pixel_size()
         text = tr("{w:g} × {h:g} mm, {dpi} dpi ({pw} × {ph} px)   |   zoom {zoom} %   |   "

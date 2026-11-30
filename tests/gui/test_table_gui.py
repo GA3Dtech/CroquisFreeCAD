@@ -71,3 +71,41 @@ def test_insert_table_command_without_board(doc, croquis_wb, ss, monkeypatch):
     process()
     (t,) = api.list_tables(obj, doc=doc)
     assert t["range"] == "A1:B3"
+
+
+
+def test_element_switches_and_unlock_all(doc, croquis_wb, ss):
+    """The panel switches show the element's state (true booleans for QML)
+    and toggle both ways; a locked table is freed by Unlock all."""
+    App.setActiveDocument(doc.Name)
+    obj = doc.getObject(api.create_sheet(doc, format="A4L", dpi=72, paper="white")["name"])
+    board = sheet.open_board(obj)
+    process()
+    assert panels.table_model(doc, board=board).accept()
+    c = board.canvas
+    t = c.sheet.tables()[0]
+    c.set_tool("edit")
+    centre = c.to_widget((t.x + t.w / 2, t.y + t.h / 2))
+    drag(c, [(centre.x(), centre.y()), (centre.x(), centre.y())])
+    assert c.selected_table() is t
+    b = board.image_bridge
+    values = b.model.values()
+    assert values["render"] is True and values["locked"] is False
+    b.setValue("render", not b.model.values()["render"])      # as the QML switch does
+    assert b.model.values()["render"] is False and c.sheet.tables()[0].render is False
+    b.setValue("render", not b.model.values()["render"])
+    assert b.model.values()["render"] is True
+    assert not board.unlock_action.isEnabled()
+    b.setValue("locked", True)
+    process()
+    assert c.sheet.tables()[0].locked and board.unlock_action.isEnabled()
+    c.handler.select(None)
+    drag(c, [(centre.x(), centre.y()), (centre.x(), centre.y())])
+    assert c.selected_table() is None                         # locked: not selectable
+    board.unlock_action.trigger()
+    process()
+    assert not c.sheet.tables()[0].locked and not board.unlock_action.isEnabled()
+    drag(c, [(centre.x(), centre.y()), (centre.x(), centre.y())])
+    assert c.selected_table() is c.sheet.tables()[0]
+    c.undo_stack.undo()                                       # one step
+    assert c.sheet.tables()[0].locked

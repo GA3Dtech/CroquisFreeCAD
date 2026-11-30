@@ -35,6 +35,13 @@ All notable changes to this project are documented here. The format follows
   `refresh_tables`; sheet metadata gives `notebook` and
   `techdraw_views`; new error `ModuleUnavailableError`.
 
+### Fixed
+- The switches of the picture panel (*Show in the 3D image*, *Locked*)
+  showed as off and did not toggle (the panel gave QML a number instead of
+  a boolean): clicking *Locked* locked the picture with no way back.
+  *Unlock all* in the board's toolbar frees every locked picture, table
+  and text.
+
 ## [0.4.2] - 2026-11-28
 
 ### Added
