@@ -60,8 +60,10 @@ Version 0.4.2.
 | Fill tool (paint bucket), background changed afterwards | done |
 | Colour palettes (cool, warm and neutral greys, accents), transparent colours | done |
 | Camera-aligned guide for an existing sheet | next |
+| Notebook: pages kept off the 3D scene, grouped in the tree, exported as one PDF | v0.5 |
+| TechDraw export (a sheet or notebook page on a TechDraw page, kept up to date) | v0.5 or later |
 | Styled shapes (circle, ellipse, rectangle, arc) | done |
-| SVG export, TechDraw, chisel tip, custom palettes | later |
+| SVG export, chisel tip, custom palettes | later |
 
 The full design (in French) is in [docs/specification_fr.md](docs/specification_fr.md).
 
