@@ -526,7 +526,89 @@ class TextElement(object):
 
 TEXT_ALIGNS = ["left", "center", "right"]
 
-ELEMENT_KINDS = {"image": ImageElement, "text": TextElement}
+TABLE_TEXT_MM = 3.0         # text size of a table cell at its natural size
+TABLE_PX_PER_MM = 96.0 / 25.4   # spreadsheet column widths / row heights are pixels
+
+
+class TableElement(object):
+    """A range of a FreeCAD spreadsheet drawn as a table (format v2).
+    Geometry like a picture: top left corner, size, rotation, opacity,
+    layer, render, locked. `source` is the spreadsheet's Name, `range` the
+    cells ("A1:D12"); `cols` / `rows` are the natural column widths and row
+    heights in mm, `cells` the last values read (rows of dicts: t text, b /
+    i / u bold, italic, underline, fg / bg "#rrggbb", a left / center /
+    right), so the table draws without the spreadsheet; `grid` draws the
+    cell borders; `error` says why the last reading failed (or None)."""
+
+    kind = "table"
+    KEYS = ("kind", "id", "x", "y", "w", "h", "rotation", "opacity", "layer", "render",
+            "locked", "source", "label", "range", "cols", "rows", "cells", "grid", "error")
+
+    def __init__(self, id, source, range, x=0.0, y=0.0, w=0.0, h=0.0, rotation=0.0,
+                 opacity=1.0, layer="lines", render=True, locked=False, cols=None, rows=None,
+                 cells=None, grid=True, label="", error=None):
+        self.id = id
+        self.source = source
+        self.label = label
+        self.range = range
+        self.x, self.y, self.w, self.h = float(x), float(y), float(w), float(h)
+        self.rotation = float(rotation)
+        self.opacity = float(opacity)
+        self.layer = layer
+        self.render = bool(render)
+        self.locked = bool(locked)
+        self.cols = [float(v) for v in (cols or [])]
+        self.rows = [float(v) for v in (rows or [])]
+        self.cells = cells or []
+        self.grid = bool(grid)
+        self.error = error
+        self.extra = {}
+
+    @property
+    def natural_size(self):
+        return sum(self.cols) or 1.0, sum(self.rows) or 1.0
+
+    def fit_size(self, width=None):
+        """Set w and h: `width` mm wide (None: keep the current width, or
+        the natural size), proportions of the natural size."""
+        nw, nh = self.natural_size
+        if width is None:
+            width = self.w if self.w > 0 else nw
+        self.w = float(width)
+        self.h = self.w * nh / nw
+
+    bounds = ImageElement.bounds
+    contains = ImageElement.contains
+
+    def copy(self):
+        return TableElement.from_dict(self.to_dict())
+
+    def to_dict(self):
+        d = dict(self.extra)
+        d.update({"kind": "table", "id": self.id, "source": self.source, "label": self.label,
+                  "range": self.range, "x": round(self.x, 3), "y": round(self.y, 3),
+                  "w": round(self.w, 3), "h": round(self.h, 3),
+                  "rotation": round(self.rotation, 3), "opacity": round(self.opacity, 3),
+                  "layer": self.layer, "render": self.render, "locked": self.locked,
+                  "cols": [round(v, 3) for v in self.cols],
+                  "rows": [round(v, 3) for v in self.rows],
+                  "cells": self.cells, "grid": self.grid})
+        if self.error:
+            d["error"] = self.error
+        return d
+
+    @classmethod
+    def from_dict(cls, d):
+        e = cls(d.get("id", ""), d.get("source", ""), d.get("range", ""), d.get("x", 0),
+                d.get("y", 0), d.get("w", 0), d.get("h", 0), d.get("rotation", 0),
+                d.get("opacity", 1), d.get("layer", "lines"), d.get("render", True),
+                d.get("locked", False), d.get("cols"), d.get("rows"), d.get("cells"),
+                d.get("grid", True), d.get("label", ""), d.get("error"))
+        e.extra = dict((k, v) for k, v in d.items() if k not in cls.KEYS)
+        return e
+
+
+ELEMENT_KINDS = {"image": ImageElement, "text": TextElement, "table": TableElement}
 
 
 def element_from_dict(d):
@@ -664,6 +746,9 @@ class SheetData(object):
 
     def texts(self):
         return [e for e in self.elements if e.kind == "text"]
+
+    def tables(self):
+        return [e for e in self.elements if e.kind == "table"]
 
     def new_id(self, prefix="img"):
         used = set(getattr(e, "id", None) for e in self.elements)

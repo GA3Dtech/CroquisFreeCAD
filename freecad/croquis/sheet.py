@@ -477,6 +477,9 @@ def write(obj, data):
         finally:
             _storing = False
         size_plane(obj)
+    if data.tables():                   # tables follow their spreadsheet
+        from . import tables
+        tables.refresh(data, obj.Document)
     sync_files(obj, data)
     obj.SheetData = data.to_json()
     # the size after the render: update_image compares the plane with the
@@ -571,7 +574,11 @@ def open_board(obj):
 
     from . import prefs
     _watch_saves()
-    board = SheetBoard(sheet_data(obj), "%s - Croquis" % obj.Label, on_apply=apply,
+    data = sheet_data(obj)
+    if data.tables():                   # current spreadsheet values on the board
+        from . import tables
+        tables.refresh(data, obj.Document)
+    board = SheetBoard(data, "%s - Croquis" % obj.Label, on_apply=apply,
                        export_path=os.path.join(export_dir, obj.Label + ".png"),
                        on_preview=preview if prefs.get("LiveUpdate") else None)
     board.canvas.doc_name = doc_name

@@ -23,7 +23,8 @@ hand twice. The models call api.py; they hold no drawing logic.
 
     new_sheet_model(doc)        "New sketch sheet" dialog
     tool_options_model(canvas)  options of the active tool on the board
-    image_model(canvas)         properties of the selected picture
+    image_model(canvas)         properties of the selected picture (or table)
+    table_model(doc, board)     insert a spreadsheet range as a table
     capture_model(doc, board)   "Capture 3D view" dialog
     background_model(board)     "Background" dialog of the board (paper, guide)
     text_model(canvas)          text box settings (selected box, or new ones)
@@ -300,9 +301,32 @@ def image_model(canvas):
         import FreeCADGui as Gui
         Gui.getDocument(doc.Name).activateView("Gui::View3DInventor")
 
+    def is_table():
+        return getattr(img(), "kind", None) == "table"
+
+    def set_range(value):
+        """Other cells of the spreadsheet: read at once, width kept."""
+        from . import tables
+        e = img()
+        if e is None or not is_table():
+            return
+        tables.parse_range(value)                  # ValueError: shown by the panel
+        ss = c.document().getObject(e.source)
+        if ss is None:
+            raise ValueError(tr("The spreadsheet of this table no longer exists."))
+        new = e.copy()
+        new.range = str(value).upper().replace(" ", "")
+        new.cols, new.w = [], e.w
+        tables.read(new, ss)
+        c.set_image(range=new.range, cols=new.cols, rows=new.rows, cells=new.cells,
+                    w=new.w, h=new.h)
+
     def size_note():
         e = img()
-        if e is None or not e.source_px:
+        if is_table():
+            text = tr("Spreadsheet: {name}").format(name=e.label or e.source)
+            return text + ("\n" + e.error if e.error else "")
+        if e is None or not getattr(e, "source_px", None):
             return ""
         return tr("{w} × {h} px stored").format(w=e.source_px[0], h=e.source_px[1])
 
@@ -320,12 +344,16 @@ def image_model(canvas):
               min=-180, max=180, step=5, decimals=1, unit="°"),
         Param("width", tr("Width:"), "number", getter("w"), set_width, min=1, max=5000,
               step=5, decimals=1, unit="mm"),
+        Param("range", tr("Cells:"), "text", lambda: getattr(img(), "range", ""), set_range,
+              visible=is_table, tip=tr("Range of the spreadsheet, like A1:D12")),
+        Param("grid", tr("Grid"), "bool", lambda: bool(getattr(img(), "grid", True)),
+              lambda v: c.set_image(grid=bool(v)), visible=is_table),
         Param("size", "", "note", size_note),
     ]
     actions = [
         Action("front", tr("Bring to front"), lambda: restack(True)),
         Action("back", tr("Send to back"), lambda: restack(False)),
-        Action("delete", tr("Delete image"), delete),
+        Action("delete", tr("Delete"), delete),
         Action("view", tr("Back to this view"), back_to_view,
                tip=tr("Put the 3D view back where this capture was taken")),
     ]
@@ -426,6 +454,74 @@ def background_of(sheet):
 def background_pictures(sheet):
     return [e for e in sheet.elements
             if getattr(e, "kind", None) == "image" and e.extra.get("background")]
+
+
+class TableModel(PanelModel):
+    """Insert a range of a spreadsheet of the document as a table: on the
+    board (`board`, one undo step there) or on a sheet through the API.
+    The table follows the spreadsheet (read again on every write)."""
+
+    def __init__(self, doc, board=None, sheet_obj=None):
+        from . import tables
+        self.doc = doc
+        self.board = board
+        self.sheet_obj = sheet_obj
+        self.result = None
+        self.sheets = [o for o in doc.Objects if tables.is_spreadsheet(o)]
+        first = self.sheets[0] if self.sheets else None
+        self.v = {"spreadsheet": first.Name if first is not None else "",
+                  "range": (tables.used_range(first) or "") if first is not None else "",
+                  "grid": True}
+
+        def field(name):
+            return (lambda: self.v[name]), (lambda value: self.v.__setitem__(name, value))
+
+        def set_sheet(name):
+            self.v["spreadsheet"] = name
+            ss = doc.getObject(name)
+            self.v["range"] = (tables.used_range(ss) or "") if ss is not None else ""
+        params = [
+            Param("spreadsheet", tr("Spreadsheet:"), "choice", field("spreadsheet")[0],
+                  set_sheet, options=[(o.Name, o.Label) for o in self.sheets]),
+            Param("range", tr("Cells:"), "text", *field("range"),
+                  tip=tr("Range of the spreadsheet, like A1:D12 (empty: every filled cell)")),
+            Param("grid", tr("Grid"), "bool", *field("grid")),
+        ]
+        PanelModel.__init__(self, tr("Insert table"), params,
+                            hint=tr("The table shows the values of the spreadsheet with "
+                                    "their style; it is read again each time the sheet is "
+                                    "written. Move and resize it with the edit tool (V)."))
+
+    def accept(self):
+        from . import api, tables
+        from .canvas import undo
+        ss = self.doc.getObject(self.v["spreadsheet"]) if self.v["spreadsheet"] else None
+        if ss is None:
+            self.error = tr("The document has no spreadsheet.")
+            return False
+        cells = self.v["range"].strip() or tables.used_range(ss)
+        if not cells:
+            self.error = tr("The spreadsheet is empty.")
+            return False
+        try:
+            tables.parse_range(cells)
+            if self.board is not None:
+                c = self.board.canvas
+                e = api.table_element(c.sheet, ss, cells.upper(), grid=bool(self.v["grid"]))
+                c.undo_stack.push(undo.AddElement(c, e))
+                self.result = e.to_dict()
+            else:
+                self.result = api.add_table(self.sheet_obj, ss, cells.upper(),
+                                            grid=bool(self.v["grid"]))
+        except Exception as exc:
+            self.error = str(exc)
+            return False
+        self.error = ""
+        return True
+
+
+def table_model(doc, board=None, sheet_obj=None):
+    return TableModel(doc, board, sheet_obj)
 
 
 class BackgroundModel(PanelModel):

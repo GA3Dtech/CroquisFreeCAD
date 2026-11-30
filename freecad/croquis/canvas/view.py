@@ -332,7 +332,11 @@ class SheetCanvas(QtWidgets.QWidget):
 
     def selected_image(self):
         sel = self.selection()
-        return sel if getattr(sel, "kind", None) == "image" else None
+        return sel if getattr(sel, "kind", None) in ("image", "table") else None
+
+    def selected_table(self):
+        sel = self.selection()
+        return sel if getattr(sel, "kind", None) == "table" else None
 
     def selected_text(self):
         sel = self.selection()
@@ -342,7 +346,7 @@ class SheetCanvas(QtWidgets.QWidget):
         """Settings shown in the toolbar: those of the selected stroke in
         the edit tool, else those of the tool."""
         sel = self.selection()
-        if sel is not None and getattr(sel, "kind", None) == "image":
+        if sel is not None and getattr(sel, "kind", None) in ("image", "table"):
             d = dict(self.tool_settings["spline"])
             d["opacity"] = sel.opacity
             return d
@@ -512,7 +516,7 @@ class SheetCanvas(QtWidgets.QWidget):
         """Topmost unlocked visible image element under the position."""
         x, y = self.to_mm(pos)
         for e in reversed(self.sheet.elements):
-            if getattr(e, "kind", None) != "image" or e.locked:
+            if getattr(e, "kind", None) not in ("image", "table") or e.locked:
                 continue
             if not self.sheet.layers.get(e.layer, {}).get("visible", True):
                 continue
@@ -522,6 +526,14 @@ class SheetCanvas(QtWidgets.QWidget):
 
     def draw_element(self, p, e):
         """Paint an element through the view transform (preview)."""
+        if e.kind == "table":
+            from ..render import table as table_mod
+            p.save()
+            p.translate(self.offset)
+            p.scale(self.zoom, self.zoom)
+            table_mod.draw(p, e, self.scale)
+            p.restore()
+            return
         if e.kind == "text":
             from ..render import text as text_mod
             p.save()
@@ -1370,6 +1382,10 @@ class SheetBoard(QtWidgets.QWidget):
         a = tb.addAction(QtGui.QIcon(icon("InsertImage.svg")), tr("Insert image…"))
         a.setToolTip(tr("Put a picture on the sheet (also Ctrl+V or drag and drop)"))
         a.triggered.connect(self.insert_image)
+        a = tb.addAction(QtGui.QIcon(icon("InsertTable.svg")), tr("Insert table…"))
+        a.setToolTip(tr("Put cells of a spreadsheet of the document on the sheet, as a table "
+                        "that follows the spreadsheet"))
+        a.triggered.connect(self.insert_table)
         a = tb.addAction(QtGui.QIcon(icon("Capture3D.svg")), tr("Capture 3D view"))
         a.setToolTip(tr("Put a picture of the document's 3D view on the sheet, to draw on it"))
         a.triggered.connect(self.capture_3d)
@@ -1502,6 +1518,17 @@ class SheetBoard(QtWidgets.QWidget):
     def capture_3d(self):
         from .. import panels, qml_host
         qml_host.run_dialog(panels.capture_model(self.canvas.document(), self), parent=self)
+
+    def insert_table(self):
+        from .. import panels, qml_host
+        doc = self.canvas.document()
+        m = panels.table_model(doc, board=self)
+        if not m.sheets:
+            QtWidgets.QMessageBox.information(
+                self, "Croquis", tr("The document has no spreadsheet. Create one with the "
+                                    "Spreadsheet workbench first."))
+            return
+        qml_host.run_dialog(m, parent=self)
 
     def insert_image(self):
         from .. import images

@@ -158,6 +158,26 @@ def insert_image():
         api.add_image(obj, path)
 
 
+def insert_table():
+    """Cells of a spreadsheet on the selected sheet (its open board when
+    there is one)."""
+    from . import panels, qml_host, sheet
+    from .qt import QtWidgets
+    obj = selected_sheets()[0]
+    board = sheet.board_of(obj)
+    if board is not None:
+        board.insert_table()
+        return
+    m = panels.table_model(obj.Document, sheet_obj=obj)
+    if not m.sheets:
+        QtWidgets.QMessageBox.information(
+            Gui.getMainWindow(), "Croquis",
+            tr("The document has no spreadsheet. Create one with the Spreadsheet workbench "
+               "first."))
+        return
+    qml_host.run_dialog(m)
+
+
 def new_sheet_from_clipboard():
     """New sheet shaped like the picture of the clipboard, picture on it,
     board open."""
@@ -281,6 +301,8 @@ def screen_capture():
     board, else to a new notebook page."""
     from . import prefs, screen, sheet
     board = sheet.active_board()
+    if board is None and _one_sheet():          # the open board of the selected sheet
+        board = sheet.board_of(selected_sheets()[0])
     doc = App.ActiveDocument
     nb = selected_notebook()
 
@@ -578,6 +600,10 @@ def register():
         ("Croquis_InsertImage", _Command(
             insert_image, "InsertImage.svg", tr("Insert image…"),
             tr("Put a picture file on the selected sheet"), needs=_one_sheet)),
+        ("Croquis_InsertTable", _Command(
+            insert_table, "InsertTable.svg", tr("Insert table…"),
+            tr("Put cells of a spreadsheet of the document on the selected sheet, as a "
+               "table that follows the spreadsheet"), needs=_one_sheet)),
         ("Croquis_ExportPdf", _Command(
             export_pdf, "ExportPdf.svg", tr("Export sheets as PDF"),
             tr("Save the selected sheets (or the pages of a selected notebook) as one PDF, "
@@ -630,6 +656,7 @@ def register():
         for lst in (TOOLBAR, MENU):
             lst.remove(name)
             lst.insert(lst.index(after) + 1, name)
-    CONTEXT[:] = ["Croquis_EditSheet", "Croquis_InsertImage", "Croquis_ExportPng",
+    CONTEXT[:] = ["Croquis_EditSheet", "Croquis_InsertImage", "Croquis_InsertTable",
+                  "Croquis_ExportPng",
                   "Croquis_ExportPdf", "Croquis_SendToTechDraw", "Croquis_MoveToNotebook",
                   "Croquis_ShowIn3D"]

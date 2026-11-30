@@ -28,7 +28,7 @@ any layer an eraser works on. The 3D view guide is never exported.
 
 from .. import model
 from ..qt import QtCore, QtGui
-from . import brushes, compositor, text
+from . import brushes, compositor, table, text
 
 VECTOR_LAYERS = ("lines", "highlights")
 
@@ -68,6 +68,11 @@ def paint_sheet(painter, sheet, dpi):
                 if res is not None:
                     img, pos = res
                     painter.drawImage(QtCore.QPointF(pos), img)
+        for e in sheet.elements:
+            kind = getattr(e, "kind", None)
+            if kind == "table" and e.layer == key and e.render:
+                painter.setOpacity(info["opacity"])
+                table.draw(painter, e, scale)
         for e in sheet.elements:
             if getattr(e, "kind", None) == "text" and e.layer == key:
                 painter.setOpacity(info["opacity"])

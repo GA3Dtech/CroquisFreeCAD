@@ -905,6 +905,167 @@ def delete_text(sheet, text_id, doc=None):
     return get_sheet(sheet, doc)
 
 
+# ----------------------------------------------------------------------
+#  Tables (spreadsheet ranges)
+# ----------------------------------------------------------------------
+def _spreadsheet(spreadsheet, doc):
+    from . import tables
+    if isinstance(spreadsheet, str):
+        obj = doc.getObject(spreadsheet)
+        if obj is None:
+            matches = [o for o in doc.getObjectsByLabel(spreadsheet) if tables.is_spreadsheet(o)]
+            obj = matches[0] if matches else None
+    else:
+        obj = spreadsheet
+    if obj is None or not tables.is_spreadsheet(obj):
+        raise InvalidArgumentError("%r is not a spreadsheet of document %r"
+                                   % (spreadsheet, doc.Name))
+    if obj.Document is not doc:
+        raise InvalidArgumentError("the spreadsheet and the sheet are in different documents")
+    return obj
+
+
+def _find_table(data, table_id):
+    for e in data.tables():
+        if e.id == table_id:
+            return e
+    raise InvalidArgumentError("no table %r on this sheet" % (table_id,))
+
+
+TABLE_FIELDS = ("x", "y", "w", "range", "grid", "opacity", "rotation", "layer", "render",
+                "locked")
+
+
+def _check_table_fields(fields):
+    from . import tables
+    out = {}
+    for k, v in fields.items():
+        if k not in TABLE_FIELDS:
+            raise InvalidArgumentError("unknown table field %r (fields: %s)"
+                                       % (k, ", ".join(TABLE_FIELDS)))
+        if k in ("x", "y", "rotation"):
+            out[k] = _num(v, k)
+        elif k == "w":
+            out[k] = _num(v, k, 1, 5000)
+        elif k == "opacity":
+            out[k] = _num(v, k, 0, 1)
+        elif k == "range":
+            try:
+                tables.parse_range(v)
+            except ValueError as exc:
+                raise InvalidArgumentError(str(exc))
+            out[k] = str(v).upper().replace(" ", "")
+        elif k == "layer":
+            if v not in model.LAYER_KEYS or v == "underlay":
+                raise InvalidArgumentError("layer must be one of %s"
+                                           % ", ".join(k2 for k2 in model.LAYER_KEYS
+                                                       if k2 != "underlay"))
+            out[k] = v
+        else:
+            if not isinstance(v, bool):
+                raise InvalidArgumentError("%s must be True or False" % k)
+            out[k] = v
+    return out
+
+
+def add_table(sheet, spreadsheet, cell_range=None, x_mm=None, y_mm=None, width_mm=None,
+              grid=True, layer="lines", doc=None):
+    """A range of a FreeCAD spreadsheet drawn as a table on the sheet:
+    shown values (units included), bold / italic / underline, colours,
+    alignment, column widths and row heights (96 pixels per inch). It
+    follows the spreadsheet: read again each time the sheet is written and
+    when its board opens. cell_range: "A1:D12" (None: every non-empty
+    cell); width_mm: width on the sheet (None: natural size, reduced to fit
+    the sheet); top left corner at (x_mm, y_mm), centred by default.
+    Returns the table element."""
+    from . import tables
+    obj = _sheet(sheet, doc)
+    ss = _spreadsheet(spreadsheet, obj.Document)
+    if cell_range is None:
+        cell_range = tables.used_range(ss)
+        if cell_range is None:
+            raise InvalidArgumentError("the spreadsheet %s is empty" % ss.Label)
+    fields = _check_table_fields({"range": cell_range, "grid": grid, "layer": layer})
+    if width_mm is not None:
+        width_mm = _num(width_mm, "width_mm", 1, 5000)
+    x = None if x_mm is None else _num(x_mm, "x_mm")
+    y = None if y_mm is None else _num(y_mm, "y_mm")
+    def change(data):
+        e = table_element(data, ss, fields["range"], x, y, width_mm, fields["grid"],
+                          fields["layer"])
+        data.elements.append(e)
+        return e
+    return _edit(obj, None, tr("Insert table"), change).to_dict()
+
+
+def table_element(data, ss, cell_range, x_mm=None, y_mm=None, width_mm=None, grid=True,
+                  layer="lines"):
+    """New TableElement of a spreadsheet range for `data` (not added):
+    natural size reduced to fit the sheet unless width_mm, centred unless
+    x_mm / y_mm. Shared by the API and the board."""
+    from . import tables
+    e = model.TableElement(data.new_id("tbl"), ss.Name, cell_range, grid=grid, layer=layer)
+    tables.read(e, ss)
+    nw, nh = e.natural_size
+    w = width_mm
+    if w is None:
+        w = nw * min(1.0, 0.9 * data.width / nw, 0.9 * data.height / nh)
+    e.fit_size(w)
+    e.x = (data.width - e.w) / 2.0 if x_mm is None else x_mm
+    e.y = (data.height - e.h) / 2.0 if y_mm is None else y_mm
+    return e
+
+
+def list_tables(sheet, doc=None):
+    """Table elements of a sheet (with their last values)."""
+    from . import sheet as sheet_mod
+    return [e.to_dict() for e in sheet_mod.sheet_data(_sheet(sheet, doc)).tables()]
+
+
+def update_table(sheet, table_id, doc=None, **changes):
+    """Change a table element (fields x, y, w, range, grid, opacity,
+    rotation, layer, render, locked); the height follows the width.
+    Returns the element."""
+    fields = _check_table_fields(changes)
+
+    def change(data):
+        e = _find_table(data, table_id)
+        for k, v in fields.items():
+            if k != "w":
+                setattr(e, k, v)
+        if "range" in fields:            # new range: natural scale, or the given width
+            e.cols, e.w = [], fields.get("w", 0.0)
+        elif "w" in fields:
+            e.fit_size(fields["w"])
+        return e
+    return _edit(sheet, doc, tr("Edit sketch sheet"), change).to_dict()
+
+
+def delete_table(sheet, table_id, doc=None):
+    """Remove a table element."""
+    def change(data):
+        data.elements.remove(_find_table(data, table_id))
+    _edit(sheet, doc, tr("Edit sketch sheet"), change)
+    return get_sheet(sheet, doc)
+
+
+def refresh_tables(sheet, doc=None):
+    """Read the sheet's tables again from their spreadsheets (done anyway
+    each time the sheet is written). Returns the number of tables whose
+    content changed."""
+    from . import sheet as sheet_mod
+    from . import tables
+    obj = _sheet(sheet, doc)
+    data = sheet_mod.sheet_data(obj)
+    if not data.tables():
+        return 0
+    changed = tables.refresh(data, obj.Document)
+    if changed:
+        _ensure_qt()
+        _transaction(obj.Document, tr("Update tables"), lambda: sheet_mod.write(obj, data))
+    return len(changed)
+
+
 def fill_area(sheet, x_mm, y_mm, color=None, opacity=None, tolerance=0.1, gap_mm=1.5,
               boundaries="all", doc=None):
     """Paint bucket: fill the area of the sheet around (x_mm, y_mm), closed
@@ -1513,7 +1674,8 @@ PUBLIC = ["list_sheets", "create_sheet", "get_sheet", "regenerate", "set_paper",
           "refresh_underlay", "clear_underlay", "set_scale", "resize_sheet", "sheets_visible",
           "set_sheets_visible", "create_sheet_on_face", "add_text", "list_texts",
           "edit_text", "delete_text", "fill_area", "set_background", "render_png",
-          "export_png", "export_pdf", "list_notebooks", "create_notebook", "get_notebook",
+          "export_png", "export_pdf", "add_table", "list_tables", "update_table",
+          "delete_table", "refresh_tables", "list_notebooks", "create_notebook", "get_notebook",
           "add_notebook_page", "add_notebook_page_from_image", "move_to_notebook",
           "remove_from_notebook", "export_notebook_pdf", "send_to_techdraw", "list_techdraw_views",
           "update_techdraw_views", "describe"]
