@@ -69,12 +69,13 @@ from .errors import (
     GuiRequiredError,  # noqa: F401  (part of the API, raised by capture.py)
     InvalidArgumentError,
     InvalidStrokeError,
+    ModuleUnavailableError,
     NoDocumentError,
     SheetNotFoundError,
 )
 from .i18n import tr
 
-API_VERSION = "1.11.0"
+API_VERSION = "1.12.0"
 
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _COLOR_ALPHA = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
@@ -168,7 +169,9 @@ def _num(value, name, lo=None, hi=None):
 
 def _sheet_info(obj):
     from . import sheet as sheet_mod
+    from . import techdraw
     data = sheet_mod.sheet_data(obj)
+    nb = sheet_mod.notebook_of(obj)
     counts = {}
     for s in data.strokes:
         counts[s.layer] = counts.get(s.layer, 0) + 1
@@ -195,6 +198,8 @@ def _sheet_info(obj):
                     "erasable": k in model.ERASABLE_LAYERS}
                    for k, label, blend in model.LAYERS],
         "format_version": data.version,
+        "notebook": nb.Name if nb is not None else None,
+        "techdraw_views": [v.Name for v in techdraw.views_of(obj)],
     }
 
 
@@ -1048,10 +1053,12 @@ def refresh_underlay(sheet, doc=None):
 
 def sheets_visible(doc=None):
     """True when every sheet's image plane is shown, False when none is,
-    None when mixed or when the document has no sheet."""
+    None when mixed or when the document has no sheet. Notebook pages do
+    not count (they stay off the 3D view)."""
     from . import sheet as sheet_mod
     planes = [o.ImagePlane for o in _doc(doc).Objects
-              if sheet_mod.is_sheet(o) and o.ImagePlane is not None]
+              if sheet_mod.is_sheet(o) and o.ImagePlane is not None
+              and sheet_mod.notebook_of(o) is None]
     if not planes:
         return None
     shown = [bool(p.Visibility) for p in planes]
@@ -1060,8 +1067,8 @@ def sheets_visible(doc=None):
 
 def set_sheets_visible(doc=None, visible=None):
     """Show or hide the image planes of every sheet of the document at once
-    (visible=None: toggle, hiding when all are shown). Returns the number of
-    sheets changed."""
+    (visible=None: toggle, hiding when all are shown), notebook pages
+    excepted. Returns the number of sheets changed."""
     from . import sheet as sheet_mod
     d = _doc(doc)
     if visible is None:
@@ -1071,6 +1078,7 @@ def set_sheets_visible(doc=None, visible=None):
     n = 0
     for o in d.Objects:
         if sheet_mod.is_sheet(o) and o.ImagePlane is not None \
+                and sheet_mod.notebook_of(o) is None \
                 and bool(o.ImagePlane.Visibility) != visible:
             o.ImagePlane.Visibility = visible
             n += 1
@@ -1195,6 +1203,220 @@ def restore_image_view(sheet, image_id, doc=None):
 
 
 # ----------------------------------------------------------------------
+#  Notebooks: pages kept off the 3D scene
+# ----------------------------------------------------------------------
+def _notebook(notebook, doc=None):
+    from . import sheet as sheet_mod
+    if isinstance(notebook, str):
+        d = _doc(doc)
+        obj = d.getObject(notebook)
+        if obj is None:
+            matches = [o for o in d.getObjectsByLabel(notebook) if sheet_mod.is_notebook(o)]
+            obj = matches[0] if matches else None
+        if obj is None:
+            raise SheetNotFoundError("no notebook %r in document %r" % (notebook, d.Name))
+    else:
+        obj = notebook
+    if not sheet_mod.is_notebook(obj):
+        raise SheetNotFoundError("%r is not a Croquis notebook" % getattr(obj, "Name", obj))
+    return obj
+
+
+def _notebook_info(nb):
+    from . import sheet as sheet_mod
+    return {"name": nb.Name, "label": nb.Label, "document": nb.Document.Name,
+            "pages": [{"name": p.Name, "label": p.Label,
+                       "width_mm": float(p.SheetWidth.Value),
+                       "height_mm": float(p.SheetHeight.Value)}
+                      for p in sheet_mod.notebook_pages(nb)]}
+
+
+def _page_index(index):
+    if index is None:
+        return None
+    if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+        raise InvalidArgumentError("index must be a non-negative integer or None, got %r"
+                                   % (index,))
+    return index
+
+
+def list_notebooks(doc=None):
+    """Notebooks of a document, with their pages in order."""
+    from . import sheet as sheet_mod
+    return [_notebook_info(o) for o in _doc(doc).Objects if sheet_mod.is_notebook(o)]
+
+
+def create_notebook(doc=None, label=None):
+    """New empty notebook: a group of pages kept off the 3D scene (their
+    image planes exist, hidden, so files open without the addon). Returns
+    the notebook metadata."""
+    from . import sheet as sheet_mod
+    d = _doc(doc)
+    if label is not None and not isinstance(label, str):
+        raise InvalidArgumentError("label must be a string")
+    nb = _transaction(d, tr("New notebook"), lambda: sheet_mod.create_notebook(d, label))
+    d.recompute()
+    return _notebook_info(nb)
+
+
+def get_notebook(notebook, doc=None):
+    """Metadata of a notebook: name, label, pages in order."""
+    return _notebook_info(_notebook(notebook, doc))
+
+
+def add_notebook_page(notebook, format="A4P", dpi=150, paper="white", label=None,
+                      index=None, width_mm=None, height_mm=None, doc=None):
+    """New page in a notebook, at `index` (None: last). format: key of
+    model.FORMATS, or "custom" with width_mm and height_mm. The page is an
+    ordinary sheet (strokes, pictures, texts, exports) whose image plane is
+    hidden. Returns the sheet metadata."""
+    from . import sheet as sheet_mod
+    nb = _notebook(notebook, doc)
+    d = nb.Document
+    size = None
+    if format == "custom":
+        size = (_num(width_mm, "width_mm", 10, 5000), _num(height_mm, "height_mm", 10, 5000))
+    elif format not in [k for k, _l, _w, _h in model.FORMATS]:
+        raise InvalidArgumentError("format must be one of %s or custom, got %r"
+                                   % (", ".join(k for k, _l, _w, _h in model.FORMATS), format))
+    _check_sheet_args(dpi, paper, "XZ")
+    index = _page_index(index)
+    _ensure_qt()
+
+    def run():
+        obj = sheet_mod.create_sheet(d, format, dpi, paper, "XZ",
+                                     label or tr("Page {n}").format(
+                                         n=len(sheet_mod.notebook_pages(nb)) + 1),
+                                     size=size)
+        sheet_mod.put_in_notebook(obj, nb, index)
+        return obj
+    obj = _transaction(d, tr("New notebook page"), run)
+    d.recompute()
+    return _sheet_info(obj)
+
+
+def move_to_notebook(sheet, notebook, index=None, doc=None):
+    """Make a sheet a page of a notebook at `index` (None: last), its image
+    plane hidden; also reorders a page within its notebook. Returns the
+    sheet metadata."""
+    from . import sheet as sheet_mod
+    obj = _sheet(sheet, doc)
+    nb = _notebook(notebook, doc if doc is not None else obj.Document)
+    if nb.Document is not obj.Document:
+        raise InvalidArgumentError("the sheet and the notebook are in different documents")
+    index = _page_index(index)
+    _transaction(obj.Document, tr("Move to notebook"),
+                 lambda: sheet_mod.put_in_notebook(obj, nb, index))
+    obj.Document.recompute()
+    return _sheet_info(obj)
+
+
+def remove_from_notebook(sheet, doc=None):
+    """Take a page out of its notebook: it becomes a sheet of the 3D scene
+    again, image plane shown. Returns the sheet metadata."""
+    from . import sheet as sheet_mod
+    obj = _sheet(sheet, doc)
+    if sheet_mod.notebook_of(obj) is None:
+        raise InvalidArgumentError("%s is not a notebook page" % obj.Name)
+    _transaction(obj.Document, tr("Show in 3D"), lambda: sheet_mod.take_out_of_notebook(obj))
+    obj.Document.recompute()
+    return _sheet_info(obj)
+
+
+def export_notebook_pdf(notebook, path, dpi=300, doc=None):
+    """Write every page of a notebook, in order, to one PDF (as
+    export_pdf). Returns the path."""
+    from . import sheet as sheet_mod
+    nb = _notebook(notebook, doc)
+    pages = sheet_mod.notebook_pages(nb)
+    if not pages:
+        raise InvalidArgumentError("the notebook %s has no page" % nb.Name)
+    return export_pdf(pages, path, dpi)
+
+
+# ----------------------------------------------------------------------
+#  TechDraw
+# ----------------------------------------------------------------------
+def _techdraw():
+    from . import techdraw
+    if not techdraw.available():
+        raise ModuleUnavailableError("the TechDraw module is not available")
+    return techdraw
+
+
+def _td_view_out(view):
+    from . import techdraw
+    page = techdraw.page_of(view)
+    return {"view": view.Name, "label": view.Label,
+            "page": page.Name if page is not None else None,
+            "sheet": getattr(view, techdraw.SHEET_PROP).Name,
+            "scale": float(getattr(view, techdraw.SCALE_PROP)),
+            "x_mm": float(view.X.Value), "y_mm": float(view.Y.Value),
+            "width_mm": float(view.Width), "height_mm": float(view.Height)}
+
+
+def send_to_techdraw(sheet, page=None, scale=None, x_mm=None, y_mm=None, template=None,
+                     label=None, doc=None):
+    """Show a sheet (or notebook page) on a TechDraw page, kept up to date
+    when the sheet changes. page: an existing TechDraw page (object, Name or
+    Label), or None for a new page with `template` (an SVG file; None: the
+    TechDraw default template, else an A4 landscape one). scale: size on
+    the page of one millimetre of the sheet (None: fitted on the page, at
+    most 1). x_mm, y_mm: centre of the view
+    from the page's bottom left corner (default: the page centre). The view
+    is a plain TechDraw image view holding a copy of the render, so the
+    page opens without the addon. Returns the view metadata."""
+    obj = _sheet(sheet, doc)
+    td = _techdraw()
+    d = obj.Document
+    if scale is not None:
+        scale = _num(scale, "scale", 0.001, 1000)
+    x = None if x_mm is None else _num(x_mm, "x_mm")
+    y = None if y_mm is None else _num(y_mm, "y_mm")
+    if template is not None and (not isinstance(template, str)
+                                 or not os.path.isfile(template)):
+        raise InvalidArgumentError("no template file %r" % (template,))
+    target = None
+    if page is not None:
+        target = d.getObject(page) if isinstance(page, str) else page
+        if target is None and isinstance(page, str):
+            matches = [o for o in d.getObjectsByLabel(page) if td.is_page(o)]
+            target = matches[0] if matches else None
+        if target is None or not td.is_page(target):
+            raise InvalidArgumentError("%r is not a TechDraw page" % (page,))
+        if target.Document is not d:
+            raise InvalidArgumentError("the sheet and the page are in different documents")
+    _ensure_qt()
+
+    def run():
+        pg = target if target is not None else td.new_page(d, template)
+        return td.add_view(obj, pg, scale, x, y, label)
+    view = _transaction(d, tr("Send to TechDraw"), run)
+    d.recompute()
+    return _td_view_out(view)
+
+
+def list_techdraw_views(sheet, doc=None):
+    """TechDraw views showing a sheet: view, page, scale, position, size."""
+    from . import techdraw
+    return [_td_view_out(v) for v in techdraw.views_of(_sheet(sheet, doc))]
+
+
+def update_techdraw_views(sheet, doc=None):
+    """Give the sheet's TechDraw views its current image (done anyway each
+    time the sheet is written). Returns the number of views."""
+    from . import techdraw
+    obj = _sheet(sheet, doc)
+    views = techdraw.views_of(obj)
+    if views:
+        _ensure_qt()
+        _transaction(obj.Document, tr("Update TechDraw views"),
+                     lambda: techdraw.refresh_views(obj))
+        obj.Document.recompute()
+    return len(views)
+
+
+# ----------------------------------------------------------------------
 #  Rendering
 # ----------------------------------------------------------------------
 def render_png(sheet, path=None, include_underlay=False, dpi=None, doc=None):
@@ -1253,7 +1475,10 @@ PUBLIC = ["list_sheets", "create_sheet", "get_sheet", "regenerate", "set_paper",
           "refresh_underlay", "clear_underlay", "set_scale", "resize_sheet", "sheets_visible",
           "set_sheets_visible", "create_sheet_on_face", "add_text", "list_texts",
           "edit_text", "delete_text", "fill_area", "set_background", "render_png",
-          "export_png", "export_pdf", "describe"]
+          "export_png", "export_pdf", "list_notebooks", "create_notebook", "get_notebook",
+          "add_notebook_page", "move_to_notebook", "remove_from_notebook",
+          "export_notebook_pdf", "send_to_techdraw", "list_techdraw_views",
+          "update_techdraw_views", "describe"]
 
 GUI_ONLY = ["capture_3d_view", "restore_image_view", "capture_underlay", "refresh_underlay"]
 

@@ -88,6 +88,40 @@ def _one_sheet():
     return len(selected_sheets()) == 1
 
 
+def selected_notebook():
+    """Notebook in the selection, or the notebook of a selected page."""
+    from . import sheet
+    for obj in Gui.Selection.getSelection():
+        if sheet.is_notebook(obj):
+            return obj
+    for obj in selected_sheets():
+        nb = sheet.notebook_of(obj)
+        if nb is not None:
+            return nb
+    return None
+
+
+def selected_sheets_and_pages():
+    """Selected sheets, a selected notebook counting for its pages."""
+    from . import sheet
+    out = list(selected_sheets())
+    for obj in Gui.Selection.getSelection():
+        if sheet.is_notebook(obj):
+            out += [p for p in sheet.notebook_pages(obj) if p not in out]
+    return out
+
+
+def _notebook_for_new_page(doc):
+    """The selected notebook, else the document's first one, else a new one."""
+    from . import api, sheet
+    nb = selected_notebook()
+    if nb is None:
+        nb = next((o for o in doc.Objects if sheet.is_notebook(o)), None)
+    if nb is None:
+        nb = doc.getObject(api.create_notebook(doc)["name"])
+    return nb
+
+
 # ----------------------------------------------------------------------
 #  New sheet
 # ----------------------------------------------------------------------
@@ -130,6 +164,7 @@ def new_sheet_from_clipboard():
     from . import api, images, prefs, sheet
     from .qt import QtWidgets
     img, paths = images.from_mime(QtWidgets.QApplication.clipboard().mimeData())
+    nb = selected_notebook()
     tmp = None
     if paths:
         path = paths[0]
@@ -148,9 +183,98 @@ def new_sheet_from_clipboard():
             import os
             os.remove(tmp)
     obj = App.ActiveDocument.getObject(res["sheet"]["name"])
+    if nb is not None:                   # a notebook selected: the sheet is a new page
+        api.move_to_notebook(obj, nb)
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(obj)
     sheet.open_board(obj)
+
+
+# ----------------------------------------------------------------------
+#  Notebook
+# ----------------------------------------------------------------------
+def new_notebook_page():
+    """New page (A4 portrait, white) in the selected notebook, else in the
+    document's first one, else in a new notebook; board open."""
+    from . import api, prefs, sheet
+    doc = App.ActiveDocument
+    nb = _notebook_for_new_page(doc)
+    res = api.add_notebook_page(nb, dpi=int(prefs.get("SheetDpi")))
+    obj = doc.getObject(res["name"])
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(obj)
+    sheet.open_board(obj)
+
+
+def _sheets_off_notebook():
+    from . import sheet
+    return [o for o in selected_sheets() if sheet.notebook_of(o) is None]
+
+
+def _pages():
+    from . import sheet
+    return [o for o in selected_sheets() if sheet.notebook_of(o) is not None]
+
+
+def move_to_notebook():
+    """Selected sheets become pages of the notebook (the first one of the
+    document, else a new one): off the 3D view."""
+    from . import api, sheet
+    objs = _sheets_off_notebook()
+    doc = objs[0].Document
+    nb = next((o for o in doc.Objects if sheet.is_notebook(o)), None)
+    if nb is None:
+        nb = doc.getObject(api.create_notebook(doc)["name"])
+    for obj in objs:
+        api.move_to_notebook(obj, nb)
+
+
+def show_in_3d():
+    """Selected pages leave their notebook: sheets of the 3D view again."""
+    from . import api
+    for obj in _pages():
+        api.remove_from_notebook(obj)
+
+
+# ----------------------------------------------------------------------
+#  TechDraw
+# ----------------------------------------------------------------------
+def _selected_page():
+    from . import techdraw
+    return next((o for o in Gui.Selection.getSelection() if techdraw.is_page(o)), None)
+
+
+def send_to_techdraw():
+    """Selected sheet on the selected TechDraw page, else on a new page,
+    fitted on it; kept up to date when the sheet changes."""
+    from . import api, sheet
+    obj = selected_sheets()[0]
+    board = sheet.board_of(obj)
+    if board is not None:
+        sheet.close_board(obj)                  # its strokes written first
+    page = _selected_page()
+    res = api.send_to_techdraw(obj, page=page)
+    doc = obj.Document
+    target = doc.getObject(res["page"])
+    App.Console.PrintMessage(tr("Croquis: {sheet} sent to the TechDraw page {page}").format(
+        sheet=obj.Label, page=target.Label) + "\n")
+    show_page(target)
+
+
+def show_page(page):
+    """Open the TechDraw page in its tab (the TechDraw GUI module draws it)."""
+    try:
+        import TechDrawGui  # noqa: F401  (view providers of the pages)
+        vobj = page.ViewObject
+        if not vobj.doubleClicked():           # as a double-click in the tree
+            vobj.show()
+    except Exception as exc:
+        App.Console.PrintWarning("Croquis: TechDraw page not shown (%s)\n" % exc)
+
+
+def _techdraw_ready():
+    from . import techdraw
+    return _one_sheet() and techdraw.available()
 
 
 def capture_3d_view():
@@ -349,7 +473,7 @@ def export_pdf():
 
     from . import sheet
     from .canvas.view import export_pdf_dialog
-    objs = selected_sheets()
+    objs = selected_sheets_and_pages()
     folder = os.path.dirname(objs[0].Document.FileName) if objs[0].Document.FileName \
         else os.path.expanduser("~")
     path = export_pdf_dialog(Gui.getMainWindow(), [sheet.sheet_data(o) for o in objs],
@@ -392,8 +516,9 @@ def register():
             tr("Put a picture file on the selected sheet"), needs=_one_sheet)),
         ("Croquis_ExportPdf", _Command(
             export_pdf, "ExportPdf.svg", tr("Export sheets as PDF"),
-            tr("Save the selected sheets as one PDF, a page per sheet (lines, splines, "
-               "arrows and texts as vectors)"), needs=lambda: bool(selected_sheets()))),
+            tr("Save the selected sheets (or the pages of a selected notebook) as one PDF, "
+               "a page per sheet (lines, splines, arrows and texts as vectors)"),
+            needs=lambda: bool(selected_sheets_and_pages()))),
         ("Croquis_ShowPanel", _Command(
             lambda: __import__("freecad.croquis.sheet", fromlist=["x"]).show_panels(),
             "Panel.svg", tr("Show the Croquis panel"),
@@ -405,10 +530,37 @@ def register():
             needs=_one_sheet)),
     ]
     cmds.append(("Croquis_ToggleSheets", _ToggleSheets()))
+    cmds += [
+        ("Croquis_NewNotebookPage", _Command(
+            new_notebook_page, "NotebookPage.svg", tr("New notebook page"),
+            tr("Add a page to the notebook (the selected one, else the first, else a new "
+               "one): a sheet kept off the 3D view, for notes, catalogue scans, formulas"))),
+        ("Croquis_MoveToNotebook", _Command(
+            move_to_notebook, "MoveToNotebook.svg", tr("Move to notebook"),
+            tr("Make the selected sheets pages of the notebook: they leave the 3D view"),
+            needs=lambda: bool(_sheets_off_notebook()))),
+        ("Croquis_ShowIn3D", _Command(
+            show_in_3d, "ShowIn3D.svg", tr("Show in 3D"),
+            tr("Take the selected notebook pages out of the notebook: their image plane "
+               "shows in the 3D view again"), needs=lambda: bool(_pages()))),
+        ("Croquis_SendToTechDraw", _Command(
+            send_to_techdraw, "SendToTechDraw.svg", tr("Send to TechDraw"),
+            tr("Put the selected sheet on the selected TechDraw page (else a new page), "
+               "fitted on it; the page follows the sheet when it changes"),
+            needs=_techdraw_ready)),
+    ]
     for name, cmd in cmds:
         Gui.addCommand(name, cmd)
     TOOLBAR[:] = [name for name, _c in cmds]
     MENU[:] = list(TOOLBAR)
     TOOLBAR.remove("Croquis_ShowPanel")         # menu only
+    for name in ("Croquis_MoveToNotebook", "Croquis_ShowIn3D"):
+        TOOLBAR.remove(name)                    # menu and context menu
+    for name, after in (("Croquis_NewNotebookPage", "Croquis_NewSheetFromClipboard"),
+                        ("Croquis_SendToTechDraw", "Croquis_ExportPng")):
+        for lst in (TOOLBAR, MENU):
+            lst.remove(name)
+            lst.insert(lst.index(after) + 1, name)
     CONTEXT[:] = ["Croquis_EditSheet", "Croquis_InsertImage", "Croquis_ExportPng",
-                  "Croquis_ExportPdf"]
+                  "Croquis_ExportPdf", "Croquis_SendToTechDraw", "Croquis_MoveToNotebook",
+                  "Croquis_ShowIn3D"]

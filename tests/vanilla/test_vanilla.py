@@ -73,3 +73,49 @@ def test_open_without_addon(path, tmp_path):
             assert "Invalid" not in o.State and "Error" not in o.State, (o.Name, o.State)
     finally:
         App.closeDocument(doc.Name)
+
+
+def _produced(name):
+    for path in documents():
+        if os.path.basename(path) == name:
+            return path
+    pytest.skip("%s not produced by the FreeCAD tests" % name)
+
+
+def test_notebook_without_addon(tmp_path):
+    """A notebook is a plain group; its pages keep their render on a
+    hidden image plane."""
+    copy = str(tmp_path / "notebook.FCStd")
+    shutil.copy(_produced("notebook.FCStd"), copy)
+    doc, text = open_captured(App, copy)
+    try:
+        assert unexpected_errors(text) == [], text
+        nb = [o for o in doc.Objects if hasattr(o, "CroquisNotebook")]
+        assert len(nb) == 1 and nb[0].TypeId == "App::DocumentObjectGroup"
+        pages = [o for o in nb[0].Group if o in sheets_of(doc)]
+        assert len(pages) == 1
+        img = pages[0].ImagePlane
+        assert img.Visibility is False and os.path.isfile(img.ImageFile)
+    finally:
+        App.closeDocument(doc.Name)
+
+
+def test_techdraw_page_without_addon(tmp_path):
+    """The TechDraw view holds its own copy of the render."""
+    copy = str(tmp_path / "techdraw.FCStd")
+    shutil.copy(_produced("techdraw.FCStd"), copy)
+    doc, text = open_captured(App, copy)
+    try:
+        assert unexpected_errors(text) == [], text
+        views = [o for o in doc.Objects if o.TypeId == "TechDraw::DrawViewImage"]
+        assert len(views) == 1
+        v = views[0]
+        assert os.path.isfile(v.ImageIncluded)
+        assert os.path.realpath(v.ImageIncluded).startswith(os.path.realpath(doc.TransientDir))
+        pic = load(v.ImageIncluded)
+        assert pic.width() * v.Scale / 10.0 == pytest.approx(210, abs=0.01)
+        assert to_array(pic)[:, :, 3].max() > 0
+        doc.recompute()
+        assert "Invalid" not in v.State and "Error" not in v.State, v.State
+    finally:
+        App.closeDocument(doc.Name)

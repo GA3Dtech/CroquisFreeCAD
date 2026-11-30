@@ -294,6 +294,75 @@ def container(doc):
     return grp
 
 
+# ----------------------------------------------------------------------
+#  Notebooks: pages kept off the 3D scene
+# ----------------------------------------------------------------------
+NOTEBOOK_PROP = "CroquisNotebook"
+
+
+def is_notebook(obj):
+    """A notebook is a plain group (it opens without the addon) holding its
+    pages, sheets whose image plane is hidden, in order."""
+    return getattr(obj, "TypeId", "") == "App::DocumentObjectGroup" \
+        and hasattr(obj, NOTEBOOK_PROP)
+
+
+def notebook_of(obj):
+    """The notebook holding the sheet, or None."""
+    for o in getattr(obj, "InList", []):
+        if is_notebook(o) and obj in o.Group:
+            return o
+    return None
+
+
+def notebook_pages(nb):
+    """Pages of a notebook, in order."""
+    return [o for o in nb.Group if is_sheet(o)]
+
+
+def create_notebook(doc, label=None):
+    """New empty notebook in the Croquis group (inside the caller's
+    transaction)."""
+    grp = doc.addObject("App::DocumentObjectGroup", "Croquis_Notebook")
+    grp.Label = label or tr("Notebook")
+    grp.addProperty("App::PropertyBool", NOTEBOOK_PROP, "Croquis",
+                    "Notebook of Croquis pages, in order, kept off the 3D view")
+    setattr(grp, NOTEBOOK_PROP, True)
+    grp.setEditorMode(NOTEBOOK_PROP, 2)
+    container(doc).addObject(grp)
+    return grp
+
+
+def _leave_groups(obj):
+    for g in list(getattr(obj, "InList", [])):
+        if g.TypeId == "App::DocumentObjectGroup" and obj in g.Group:
+            g.removeObject(obj)
+
+
+def put_in_notebook(obj, nb, index=None):
+    """Make the sheet a page of `nb` at `index` (None: last; it may already
+    be in it, to reorder) and hide its image plane."""
+    _leave_groups(obj)
+    pages = notebook_pages(nb)
+    others = [o for o in nb.Group if not is_sheet(o)]
+    if index is None or index >= len(pages):
+        pages.append(obj)
+    else:
+        pages.insert(max(0, int(index)), obj)
+    nb.Group = pages + others
+    if obj.ImagePlane is not None:
+        obj.ImagePlane.Visibility = False
+
+
+def take_out_of_notebook(obj):
+    """Back to a sheet of the 3D scene: in the Croquis group, image plane
+    shown."""
+    _leave_groups(obj)
+    container(obj.Document).addObject(obj)
+    if obj.ImagePlane is not None:
+        obj.ImagePlane.Visibility = True
+
+
 def update_image(obj, data):
     """Render the sheet and load the PNG into its image plane (the file is
     copied into the document, so it is saved inside the .FCStd)."""
@@ -313,6 +382,8 @@ def update_image(obj, data):
         adopt_manual_scale(obj)
         img.ImageFile = path
         size_plane(obj, data.width, data.height)
+        from . import techdraw
+        techdraw.refresh_views(obj, path)       # TechDraw pages showing the sheet
     finally:
         try:
             os.remove(path)

@@ -44,3 +44,7 @@ class InvalidArgumentError(CroquisError, ValueError):
 
 class GuiRequiredError(CroquisError):
     """The function needs the FreeCAD GUI (3D view capture...)."""
+
+
+class ModuleUnavailableError(CroquisError):
+    """A FreeCAD module the function needs (TechDraw...) is not available."""
