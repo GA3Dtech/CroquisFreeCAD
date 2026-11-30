@@ -23,6 +23,8 @@ by a linked `Image::ImagePlane`. Read `README.md` first; the full design
 | `freecad/croquis/canvas/undo.py` | QUndoStack commands at stroke level |
 | `freecad/croquis/images.py` | Pictures: reading (EXIF orientation), reduction to the useful resolution, clipboard / drop data |
 | `freecad/croquis/techdraw.py` | Sheets on TechDraw pages: plain `DrawViewImage` with the render in `ImageIncluded`, refreshed on every sheet write |
+| `freecad/croquis/screen.py` | Screen capture of a region (desktop, or FreeCAD's window on Wayland) with a frozen-screen picker |
+| `freecad/croquis/tables.py` | Spreadsheet ranges read into table elements (values, styles, sizes); `render/table.py` draws them |
 | `freecad/croquis/capture.py` | 3D view captures (manual capture, plane-aligned guide), always the document's 3D view, sheets / navigation cube hidden |
 | `freecad/croquis/panel_model.py` | Single description of a panel (typed parameters, actions, sections) — pure Python |
 | `freecad/croquis/panels.py` | The workbench's panel models (New sheet, tool options…), calling `api.py` |

@@ -18,10 +18,21 @@ All notable changes to this project are documented here. The format follows
   selected one or a new A4 page), fitted on it, as a plain image view
   holding a copy of the render: it opens without the addon and after the
   file is moved, and follows the sheet each time it is written.
+- *Screen capture*: freeze the screen, drag a rectangle over anything (a
+  TechDraw view, a web page, a PDF, another application); the picture
+  goes onto the open board at its size on screen, else onto a new
+  notebook page. FreeCAD's window only where the system refuses a full
+  capture (Wayland). Preference: hide FreeCAD during the capture.
+- Tables: *Insert table…* puts a range of a spreadsheet on a sheet or a
+  notebook page (values with units, styles, colours, alignment, column
+  widths, row heights), read again each time the sheet is written; moved,
+  resized and rotated with the edit tool, vector in the PDF.
 - API 1.12.0: `create_notebook`, `list_notebooks`, `get_notebook`,
-  `add_notebook_page`, `move_to_notebook`, `remove_from_notebook`,
-  `export_notebook_pdf`, `send_to_techdraw`, `list_techdraw_views`,
-  `update_techdraw_views`; sheet metadata gives `notebook` and
+  `add_notebook_page`, `add_notebook_page_from_image`,
+  `move_to_notebook`, `remove_from_notebook`, `export_notebook_pdf`,
+  `send_to_techdraw`, `list_techdraw_views`, `update_techdraw_views`,
+  `add_table`, `list_tables`, `update_table`, `delete_table`,
+  `refresh_tables`; sheet metadata gives `notebook` and
   `techdraw_views`; new error `ModuleUnavailableError`.
 
 ## [0.4.2] - 2026-11-28

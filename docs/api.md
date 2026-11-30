@@ -63,11 +63,17 @@ from freecad.croquis import api
 | `clear_underlay(sheet, doc=None)` | metadata |
 | `set_background(sheet, background, hide_sheets=True, doc=None)` | metadata — background changed afterwards, as in the New sheet dialog: `guide_edges`, `guide_wireframe`, `guide_shaded` (3D guide, **GUI**), `picture` (capture of the 3D view filling the sheet, **GUI**) or `none`; the former guide and background picture go, the rest stays |
 | `fill_area(sheet, x_mm, y_mm, color=None, opacity=None, tolerance=0.1, gap_mm=1.5, boundaries="all", doc=None)` | the fill stroke (stroke format), or `None` — paint bucket: fills the area around the point, closed by what the sheet shows (`boundaries="drawing"`: strokes and texts only), colours within `tolerance` (0..1), openings smaller than `gap_mm` closed; on the marker layer |
+| `add_table(sheet, spreadsheet, cell_range=None, x_mm=None, y_mm=None, width_mm=None, grid=True, layer="lines", doc=None)` | the table element (`id`, `source`, `label`, `range`, `x y w h` mm, `rotation`, `opacity`, `layer`, `render`, `locked`, `cols` / `rows` natural sizes in mm, `cells`, `grid`, `error`) — a spreadsheet range (`None`: every filled cell) drawn as a table: shown values with units, bold / italic / underline, colours, alignment, column widths and row heights (96 px per inch); natural size reduced to fit unless `width_mm`, centred unless `x_mm`, `y_mm`. `cells` are rows of `{"t": text, "b", "i", "u", "fg", "bg", "a"}` |
+| `list_tables(sheet, doc=None)` | table elements |
+| `update_table(sheet, table_id, doc=None, **changes)` | the element — fields `x y w range grid opacity rotation layer render locked` (height follows the width) |
+| `delete_table(sheet, table_id, doc=None)` | metadata |
+| `refresh_tables(sheet, doc=None)` | number of tables whose content changed — read again from their spreadsheets (automatic on every write of the sheet and when its board opens) |
 | `render_png(sheet, path=None, include_underlay=False, dpi=None, doc=None)` | path of the PNG (temporary file when `path` is `None`); the document is not changed |
 | `export_png(sheet, path, dpi=None, doc=None)` | path |
 | `create_notebook(doc=None, label=None)` | notebook metadata (`name`, `label`, `document`, `pages`: name, label, size in mm, in order) — a plain group of pages kept off the 3D scene |
 | `list_notebooks(doc=None)` / `get_notebook(notebook, doc=None)` | notebook metadata |
 | `add_notebook_page(notebook, format="A4P", dpi=150, paper="white", label=None, index=None, width_mm=None, height_mm=None, doc=None)` | sheet metadata — a new page at `index` (`None`: last); an ordinary sheet whose image plane is hidden |
+| `add_notebook_page_from_image(notebook, path, dpi=150, paper="white", long_side_mm=None, label=None, index=None, doc=None)` | `{"sheet": metadata, "image": element}` — a page shaped like the picture, filling it; `long_side_mm=None`: natural size of a screen picture (96 px per inch), 50 to 297 mm |
 | `move_to_notebook(sheet, notebook, index=None, doc=None)` | sheet metadata — a sheet becomes a page (image plane hidden); also reorders a page |
 | `remove_from_notebook(sheet, doc=None)` | sheet metadata — back to a sheet of the 3D scene, image plane shown |
 | `export_notebook_pdf(notebook, path, dpi=300, doc=None)` | path — every page in order, as `export_pdf` |
@@ -162,13 +168,16 @@ doc = App.ActiveDocument
 nb = api.create_notebook(doc, label="Suppliers")
 page = api.add_notebook_page(nb["name"], doc=doc)
 api.add_image(page["name"], "/path/to/catalogue_scan.png", doc=doc)
+api.add_table(page["name"], "Parts", "A1:D12", doc=doc)   # a spreadsheet range
 api.send_to_techdraw(page["name"], doc=doc)      # a new page, fitted
 api.export_notebook_pdf(nb["name"], "/tmp/suppliers.pdf", doc=doc)
 ```
 
 The TechDraw view is a plain `TechDraw::DrawViewImage` holding a copy of
 the render in the document (`ImageIncluded`): the page shows it in a
-FreeCAD without Croquis, and after the file is moved.
+FreeCAD without Croquis, and after the file is moved. A table follows its
+spreadsheet: it is read again each time the sheet is written; merged
+cells show as separate cells (not readable from Python).
 
 ## Scope
 

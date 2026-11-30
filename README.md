@@ -62,6 +62,8 @@ Version 0.4.2 (0.5 in development: notebook, TechDraw).
 | Camera-aligned guide for an existing sheet | next |
 | Notebook: pages kept off the 3D scene, grouped in the tree, exported as one PDF | done (0.5) |
 | Sheets and notebook pages on TechDraw pages, kept up to date | done (0.5) |
+| Screen capture of a region (any application, or FreeCAD's window) into the board or a notebook page | done (0.5) |
+| Spreadsheet ranges as tables on sheets and notebook pages, following the spreadsheet | done (0.5) |
 | Styled shapes (circle, ellipse, rectangle, arc) | done |
 | SVG export, chisel tip, custom palettes | later |
 
@@ -111,8 +113,10 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **Edit sketch sheet** | Reopens the drawing board of the selected sheet (or double-click the sheet in the tree, from any workbench). |
 | **New sheet from clipboard** | Creates a sheet shaped like the picture in the clipboard (screenshot, copied image), with the picture on it, and opens the board. With a notebook (or one of its pages) selected, the sheet is a new page of it. |
 | **New notebook page** | Adds a page (A4 portrait, white) to the selected notebook, else to the document's first one, else to a new notebook, and opens the board. |
+| **Screen capture** | Freezes the screen; drag a rectangle over anything (a TechDraw view, a web page, a PDF, another application; `Esc` or right click cancels). The picture goes onto the open board at its size on screen, else onto a new notebook page shaped like it. Where the system refuses a full screen capture (Wayland), FreeCAD's own window is offered. |
 | **Sketch on a face** | Click a face of the model (or select it first): a transparent sheet is laid on it, framed on the face, facing out, up as seen on screen, with a shaded 3D guide of the face under the strokes, and the board opens. Ideal to annotate a part; on a curved face the sheet takes the tangent plane at the click. |
 | **Insert image…** | Puts a picture file on the selected sheet. |
+| **Insert table…** | Puts cells of a spreadsheet of the document on the selected sheet (or its open board) as a table that follows the spreadsheet. |
 | **Capture 3D view** | Takes a picture of the document's 3D view (resolution, background, sheets hidden) onto a new sheet or the open board, to draw, arrow and write on it; the picture remembers the camera ("Back to this view" in its panel). |
 | **Export sheets as PDF** | Saves the selected sheets (or every page of a selected notebook) as one PDF, a page per sheet; lines, splines, arrows and texts stay vector graphics. |
 | **Export sheet as PNG** | Saves the selected sheet as a PNG (transparent where the paper is transparent). |
@@ -145,6 +149,20 @@ whose image plane exists but is hidden, so the file opens in any FreeCAD
 with every page's picture kept. Pages keep their order (the tree order;
 `api.move_to_notebook` with an index reorders them); *Export sheets as
 PDF* with the notebook selected writes them all, in order.
+
+*Screen capture* fills a notebook quickly: a TechDraw view, a supplier's
+web page, a datasheet in a PDF reader, each becomes a page (or lands on
+the open board). It is a picture: capture it again when the source
+changes.
+
+**Tables**: *Insert table…* (board toolbar, or the command with a sheet
+selected) puts a range of a spreadsheet on the sheet: values with their
+units, bold / italic / underline, colours, alignment, column widths and
+row heights. It follows the spreadsheet: read again each time the sheet
+is written (board closed, *Update 3D*, save) and when the board opens.
+With the edit tool (`V`), move, resize and rotate it like a picture; its
+panel changes the cells and the grid. It is vector in the PDF. Merged
+cells show as separate cells.
 
 ### TechDraw
 
@@ -248,8 +266,9 @@ Live update can be turned off in *Edit > Preferences > Croquis*.
 
 *Edit > Preferences > Croquis* sets the language (same as FreeCAD, or
 forced), QML or classic widget panels, the defaults of new sheets, live 3D
-update, the guide of *Sketch on a face*, and the pen input (pressure curve,
-pressure from mouse speed, smoothing).
+update, the guide of *Sketch on a face*, whether FreeCAD hides during a
+*Screen capture*, and the pen input (pressure curve, pressure from mouse
+speed, smoothing).
 
 ![Croquis preferences](docs/images/04_preferences_croquis.png)
 

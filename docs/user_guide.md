@@ -217,6 +217,22 @@ catalogue page, a sheet of formulas, quick notes. Keep them in a
   into pages; **Show in 3D** puts pages back in the scene.
 - **Export sheets as PDF** with the notebook selected writes every page,
   in order, into one PDF.
+- **Screen capture** freezes the screen: drag a rectangle over anything
+  (a TechDraw view, a web page, a PDF, another application); `Esc` or a
+  right click cancels. The picture goes onto the open board at its size
+  on screen, else onto a new notebook page shaped like it. To capture an
+  application hidden behind FreeCAD, tick *Hide FreeCAD while capturing
+  the screen* in the preferences. On Wayland, where the system refuses a
+  capture of the whole screen, only FreeCAD's window is offered. A capture
+  is a picture: take it again when the source changes.
+- **Insert table…** (board toolbar, or the command with a sheet selected)
+  puts cells of a spreadsheet of the document on the page: choose the
+  spreadsheet and the range (`A1:D12`; empty: every filled cell). The
+  table shows the values with their units and style, column widths and
+  row heights; it is read again each time the sheet is written and when
+  its board opens, so it follows the spreadsheet. Move, resize and rotate
+  it with the edit tool (`V`); its panel changes the cells and the grid.
+  In the PDF it stays vector. Merged cells show as separate cells.
 
 The notebook is a plain group under *Croquis* in the tree. Its pages keep
 their image plane, hidden, so the file opens in any FreeCAD with the
@@ -256,6 +272,8 @@ paper is transparent).
 - **New sheets**: default format, resolution, paper and image plane.
 - **3D view**: live update of the 3D view after each change, and the guide
   of *Sketch on a face*.
+- **Screen capture**: hide FreeCAD during the capture, to reach the
+  applications behind it.
 - **Pen input**: pressure curve, pressure simulated from mouse speed,
   stroke smoothing.
 
