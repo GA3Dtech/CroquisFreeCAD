@@ -211,6 +211,9 @@ catalogue page, a sheet of formulas, quick notes. Keep them in a
 - **New notebook page** adds an A4 portrait page to the selected notebook
   (or to the document's first one, or to a new notebook) and opens its
   board. Paste a scan with `Ctrl+V`, write, draw, as on any sheet.
+
+  ![A sketch on a notebook page](images/28_notebook_page_sketch.png)
+
 - **New sheet from clipboard** with a notebook (or one of its pages)
   selected makes the clipboard picture a new page.
 - **Move to notebook** (menu or tree context menu) turns selected sheets
@@ -225,6 +228,9 @@ catalogue page, a sheet of formulas, quick notes. Keep them in a
   the screen* in the preferences. On Wayland, where the system refuses a
   capture of the whole screen, only FreeCAD's window is offered. A capture
   is a picture: take it again when the source changes.
+
+  ![A notebook page with screen captures, arrows and a sketch](images/27_notebook_page_captures.png)
+
 - **Insert table…** (board toolbar, or the command with a sheet selected)
   puts cells of a spreadsheet of the document on the page: choose the
   spreadsheet and the range (`A1:D12`; empty: every filled cell). The
@@ -234,9 +240,13 @@ catalogue page, a sheet of formulas, quick notes. Keep them in a
   it with the edit tool (`V`); its panel changes the cells and the grid.
   In the PDF it stays vector. Merged cells show as separate cells.
 
+  ![A table of the spreadsheet on a notebook page, selected, with its panel](images/26_notebook_page_table.png)
+
 The notebook is a plain group under *Croquis* in the tree. Its pages keep
 their image plane, hidden, so the file opens in any FreeCAD with the
 pages' pictures. *Show / hide the sketches* leaves them hidden.
+
+![The notebook in the tree, its pages off the 3D view](images/25_notebook_in_tree.png)
 
 ## TechDraw
 
@@ -244,6 +254,8 @@ pages' pictures. *Show / hide the sketches* leaves them hidden.
 selected TechDraw page, or on a new A4 landscape page, fitted on it, and
 opens the page. Add a spreadsheet view, views of the model and the title
 block there: values, notes and sketches on one printable page.
+
+![A notebook page on a TechDraw page, with a dimensioned view and a spreadsheet view](images/29_techdraw_page.png)
 
 The view follows the sheet: each time the sheet is written (board closed,
 *Update 3D*, document saved), the page shows the new picture. It is a

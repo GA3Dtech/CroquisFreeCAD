@@ -150,10 +150,20 @@ with every page's picture kept. Pages keep their order (the tree order;
 `api.move_to_notebook` with an index reorders them); *Export sheets as
 PDF* with the notebook selected writes them all, in order.
 
+![A notebook in the tree: its pages stay off the 3D view, next to an ordinary sheet](docs/images/25_notebook_in_tree.png)
+
+*Notebook "Carnet" with its pages under Croquis; only the ordinary sheet
+(the "weak point" note) shows in the 3D view.*
+
 *Screen capture* fills a notebook quickly: a TechDraw view, a supplier's
 web page, a datasheet in a PDF reader, each becomes a page (or lands on
 the open board). It is a picture: capture it again when the source
 changes.
+
+![A notebook page with screen captures of the model, arrows and a sketch](docs/images/27_notebook_page_captures.png)
+
+*A "To do" page: a capture of the annotated 3D view, details captured on
+the fly, arrows and a sketch.*
 
 **Tables**: *Insert table…* (board toolbar, or the command with a sheet
 selected) puts a range of a spreadsheet on the sheet: values with their
@@ -164,6 +174,11 @@ With the edit tool (`V`), move, resize and rotate it like a picture; its
 panel changes the cells and the grid. It is vector in the PDF. Merged
 cells show as separate cells.
 
+![A notebook page with a table from the spreadsheet, a capture and a picture](docs/images/26_notebook_page_table.png)
+
+*A page with a title, a table of the document's spreadsheet (selected:
+its panel sets the cells and the grid) and pictures of the model.*
+
 ### TechDraw
 
 *Send to TechDraw* shows a sheet or a notebook page on a TechDraw page,
@@ -173,6 +188,11 @@ title block, ready to print. The view is a plain TechDraw image view
 sheet's size in mm times its scale (fitted on the page by default, at most
 1:1): it opens without Croquis, even after the file is moved, and it is
 updated each time the sheet is written (board closed, *Update 3D*, save).
+
+![A notebook page on a TechDraw page, next to a spreadsheet view and a dimensioned view](docs/images/29_techdraw_page.png)
+
+*A notebook sketch on a TechDraw page, with a dimensioned view of the
+model and a TechDraw spreadsheet view.*
 
 The drawing board belongs to the Croquis workbench: switching to another
 workbench writes the strokes into the document and closes it. The sheet then
