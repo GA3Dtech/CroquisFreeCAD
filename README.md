@@ -60,6 +60,7 @@ Version 0.5.0.
 | Fill tool (paint bucket), background changed afterwards | done |
 | Colour palettes (cool, warm and neutral greys, accents), transparent colours | done |
 | Camera-aligned guide for an existing sheet | next |
+| Sheet from a line: draw a line in the 3D view, get a sheet standing on it, perpendicular to the screen | next |
 | Notebook: pages kept off the 3D scene, grouped in the tree, exported as one PDF | done |
 | Sheets and notebook pages on TechDraw pages, kept up to date | done |
 | Screen capture of a region (any application, or FreeCAD's window) into the board or a notebook page | done |

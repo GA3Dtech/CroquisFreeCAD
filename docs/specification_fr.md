@@ -223,6 +223,24 @@ sans tenir compte des dpi), et deux propriétés dynamiques
 (`CroquisSheet`, `CroquisScale`) la relient à la feuille, mise à jour à
 chaque écriture. Les deux arrivent dans la même version.
 
+**Prochaine étape : feuille depuis un trait**
+
+Idée reprise des applications de dessin 3D sur tablette : dessiner le plan au
+lieu de le choisir dans une liste.
+- L'utilisateur trace une ligne dans la vue 3D ; Croquis crée une feuille
+  plane qui contient cette ligne et la direction du regard (perpendiculaire
+  à l'écran).
+- La vue se tourne ensuite face à la feuille et la planche s'ouvre, avec le
+  guide 3D sous les traits.
+- Profondeur : le point du modèle sous le trait quand il y en a un, sinon la
+  distance focale de la caméra.
+- `Maj` pendant le tracé : angle par pas de 15°. `Échap` annule.
+- API d'abord (`create_sheet_from_line`, à affiner : deux points et une
+  direction, donc utilisable sans interface graphique), tests freecad et gui,
+  textes traduits, README et guide d'utilisation.
+- L'objet créé reste une feuille ordinaire avec son `Image::ImagePlane` :
+  rien ne change pour un FreeCAD sans l'addon.
+
 **Au-delà**
 - Export SVG.
 - Pointe biseautée sensible à l'inclinaison, palettes personnalisées.
