@@ -37,8 +37,7 @@ class CroquisWorkbench(Gui.Workbench):
     Icon = icon("Croquis.svg")
 
     def Initialize(self):
-        self.appendToolbar("Croquis", commands.TOOLBAR)
-        self.appendMenu("Croquis", commands.MENU)
+        commands.fill_workbench(self)
 
     def Activated(self):
         pass
@@ -54,7 +53,7 @@ class CroquisWorkbench(Gui.Workbench):
 
     def ContextMenu(self, recipient):
         if recipient == "Tree":
-            self.appendContextMenu("", commands.CONTEXT)
+            self.appendContextMenu("", commands.offered(commands.CONTEXT))
 
     def GetClassName(self):
         return "Gui::PythonWorkbench"

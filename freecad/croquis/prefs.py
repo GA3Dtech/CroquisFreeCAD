@@ -51,6 +51,7 @@ DEFAULTS = {
     "LiveUpdate": True,             # the 3D view follows the board after each change
     "FaceGuide": "shaded",          # Sketch on a face: none / edges / wireframe / shaded
     "ScreenCaptureHideFreeCAD": False,  # Screen capture: FreeCAD minimized during the grab
+    "DrawInSpace": False,           # experimental: curved sheets, drawing in the 3D view
 }
 
 
@@ -186,6 +187,22 @@ class PreferencePage(object):
         f.addRow(self.hide_freecad)
         lay.addWidget(g)
 
+        # --- experimental functions
+        g = QtWidgets.QGroupBox(tr("Experimental"))
+        f = QtWidgets.QFormLayout(g)
+        self.space = QtWidgets.QCheckBox(tr("Drawing in space (experimental)"))
+        self.space.setToolTip(tr(
+            "Adds the commands Sheet from a line, Curved sheet, Draw in the 3D view, "
+            "Strokes to 3D curves and Curved sheet to surface."))
+        f.addRow(self.space)
+        note = QtWidgets.QLabel(tr(
+            "Still being tested: these functions may change or misbehave. Turning them off "
+            "hides their commands; existing sheets stay as they are."))
+        note.setWordWrap(True)
+        note.setStyleSheet("color: gray;")
+        f.addRow(note)
+        lay.addWidget(g)
+
         # --- input
         g = QtWidgets.QGroupBox(tr("Pen input"))
         f = QtWidgets.QFormLayout(g)
@@ -220,6 +237,7 @@ class PreferencePage(object):
         self.live.setChecked(get("LiveUpdate"))
         select_data(self.face_guide, get("FaceGuide"))
         self.hide_freecad.setChecked(get("ScreenCaptureHideFreeCAD"))
+        self.space.setChecked(get("DrawInSpace"))
 
     def saveSettings(self):
         put("Language", self.language.currentData())
@@ -234,6 +252,10 @@ class PreferencePage(object):
         put("LiveUpdate", self.live.isChecked())
         put("FaceGuide", self.face_guide.currentData())
         put("ScreenCaptureHideFreeCAD", self.hide_freecad.isChecked())
+        if self.space.isChecked() != get("DrawInSpace"):
+            put("DrawInSpace", self.space.isChecked())
+            from . import commands
+            commands.refresh_workbench()
 
 
 def register():

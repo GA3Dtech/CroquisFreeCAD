@@ -205,6 +205,10 @@ in the tree to reopen its board.
 
 ## Drawing in space
 
+These commands are experimental and off by default: tick *Drawing in space
+(experimental)* in *Edit > Preferences > Croquis*. They appear at once, and
+unticking it hides them again; the sheets already made stay as they are.
+
 **Sheet from a line** replaces the choice of a plane: turn the model, drag
 a line in the 3D view (`Shift` for 15° steps, `Esc` cancels). The sheet
 holds that line and your line of sight, at the depth of the model under the
@@ -227,6 +231,11 @@ sheet, the left button does what it always does.
 **Strokes to 3D curves** turns lines, splines, arrows and shapes into real
 curves lying on the sheet, and **Curved sheet to surface** its surface into
 a face: the sketch becomes the start of the model.
+
+The surface shows as a light tint with a grid. When the drawing is done,
+right-click the sheet in the tree and untick *Show the surface when not
+drawing*: only the strokes remain. The surface comes back while you draw on
+the sheet in the 3D view, and goes away when you finish.
 
 Good to know:
 
@@ -321,6 +330,7 @@ paper is transparent).
   of *Sketch on a face*.
 - **Screen capture**: hide FreeCAD during the capture, to reach the
   applications behind it.
+- **Experimental**: the *Drawing in space* commands, off by default.
 - **Pen input**: pressure curve, pressure simulated from mouse speed,
   stroke smoothing.
 

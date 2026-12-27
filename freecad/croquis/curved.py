@@ -23,7 +23,8 @@ A curved sheet is an ordinary sheet whose `Support` property holds two
 crossing curves (support.CurvedSupport). Its flat image plane still holds
 the render, hidden, so the file opens without the addon; the sheet object
 itself draws the picture on the curved surface, with a light tint and grid
-(`ShowSurface`) so a transparent sheet can be seen.
+so a transparent sheet can be seen (`ShowSurface`; always there while drawing
+in the 3D view).
 """
 
 import FreeCAD as App
@@ -89,29 +90,30 @@ def build_scene(root, support, show_surface=True):
     coords.point.setValues(0, len(pts), [tuple(float(c) for c in p) for p in pts])
     root.addChild(coords)
     faces = _faces(n)
-    if show_surface:
-        tint = coin.SoSeparator()
-        mat = coin.SoMaterial()
-        mat.diffuseColor = TINT
-        mat.transparency = 0.85
-        tint.addChild(mat)
-        shape = coin.SoIndexedFaceSet()
-        shape.coordIndex.setValues(0, len(faces), faces)
-        tint.addChild(shape)
-        root.addChild(tint)
-        grid = coin.SoSeparator()
-        mat = coin.SoMaterial()
-        mat.diffuseColor = TINT
-        mat.transparency = 0.45
-        grid.addChild(mat)
-        style = coin.SoDrawStyle()
-        style.lineWidth = 1
-        grid.addChild(style)
-        lines = _lines(n, n // 8)
-        shape = coin.SoIndexedLineSet()
-        shape.coordIndex.setValues(0, len(lines), lines)
-        grid.addChild(shape)
-        root.addChild(grid)
+    surface = coin.SoSwitch()               # tint and grid: set_surface_shown
+    root.addChild(surface)
+    tint = coin.SoSeparator()
+    mat = coin.SoMaterial()
+    mat.diffuseColor = TINT
+    mat.transparency = 0.85
+    tint.addChild(mat)
+    shape = coin.SoIndexedFaceSet()
+    shape.coordIndex.setValues(0, len(faces), faces)
+    tint.addChild(shape)
+    surface.addChild(tint)
+    grid = coin.SoSeparator()
+    mat = coin.SoMaterial()
+    mat.diffuseColor = TINT
+    mat.transparency = 0.45
+    grid.addChild(mat)
+    style = coin.SoDrawStyle()
+    style.lineWidth = 1
+    grid.addChild(style)
+    lines = _lines(n, n // 8)
+    shape = coin.SoIndexedLineSet()
+    shape.coordIndex.setValues(0, len(lines), lines)
+    grid.addChild(shape)
+    surface.addChild(grid)
     picture = coin.SoSeparator()
     offset = coin.SoPolygonOffset()         # in front of the tint: same surface
     offset.factor = -1.0
@@ -136,21 +138,39 @@ def build_scene(root, support, show_surface=True):
     shape.coordIndex.setValues(0, len(faces), faces)
     picture.addChild(shape)
     root.addChild(picture)
+    set_surface_shown(root, show_surface)
+
+
+def _first(root, kind):
+    """First node of a Coin class under `root`, or None."""
+    from pivy import coin
+    search = coin.SoSearchAction()
+    search.setType(kind.getClassTypeId())
+    search.setInterest(coin.SoSearchAction.FIRST)
+    search.setSearchingAll(True)
+    search.apply(root)
+    path = search.getPath()
+    return path.getTail() if path is not None else None
+
+
+def set_surface_shown(root, shown):
+    """Show or hide the tint and grid; the picture is left alone."""
+    from pivy import coin
+    switch = _first(root, coin.SoSwitch)
+    if switch is None:                      # not built yet
+        return False
+    switch.whichChild = coin.SO_SWITCH_ALL if shown else coin.SO_SWITCH_NONE
+    return True
 
 
 def set_picture(root, q):
     """Put a QImage on the surface built by build_scene."""
     from pivy import coin
-    search = coin.SoSearchAction()
-    search.setType(coin.SoTexture2.getClassTypeId())
-    search.setInterest(coin.SoSearchAction.FIRST)
-    search.setSearchingAll(True)
-    search.apply(root)
-    path = search.getPath()
-    if path is None:
+    texture = _first(root, coin.SoTexture2)
+    if texture is None:
         return False
     size, raw = coin_image(q)
-    path.getTail().image.setValue(size, 4, raw)
+    texture.image.setValue(size, 4, raw)
     return True
 
 

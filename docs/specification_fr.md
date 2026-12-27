@@ -267,6 +267,9 @@ texturée (ViewProvider) ; ses courbes sont copiées dans la propriété
 `Support`. Le dessin dans la vue 3D transmet les points du stylet à la planche
 ouverte : outils, pression et annulation sont les siens. Reste possible : lien
 paramétrique vers les courbes sources, guide 3D déplié sur une feuille courbe.
+Ces commandes sont expérimentales : la préférence `DrawInSpace` (désactivée par
+défaut) les affiche. La teinte et la grille se masquent depuis l'arbre
+(`ShowSurface`) et reviennent pendant le dessin dans la vue 3D.
 
 **Au-delà**
 - Export SVG.

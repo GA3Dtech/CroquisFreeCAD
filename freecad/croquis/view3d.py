@@ -350,6 +350,7 @@ class Draw3D(ViewInput):
         self.canvas.undo_stack.indexChanged.connect(self._edited)
         self.bar = self._toolbar()
         board.closing.connect(self.stop)
+        sheet.set_drawing(self.doc_name, self.obj_name, True)    # a transparent surface can be seen
         self.viewport.setCursor(QtCore.Qt.CrossCursor)
         status(tr("Croquis: draw on the sheet in the 3D view; the view turns as usual away "
                   "from the sheet and with the other buttons (Esc: finish)"))
@@ -524,6 +525,7 @@ class Draw3D(ViewInput):
         global _current
         if _current is self:
             _current = None
+        sheet.set_drawing(self.doc_name, self.obj_name, False)
         self.overlay.remove()
         status("")
         for run in (lambda: self.canvas.undo_stack.indexChanged.disconnect(self._edited),

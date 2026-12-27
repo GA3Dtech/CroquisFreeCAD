@@ -186,6 +186,7 @@ def _sheet_info(obj):
         "paper": data.paper,
         "plane": sheet_mod.plane_of(obj),
         "curved": sheet_mod.is_curved(obj),
+        "surface_visible": sheet_mod.surface_visible(obj),
         "image_plane": obj.ImagePlane.Name if obj.ImagePlane is not None else None,
         "strokes": len(data.strokes),
         "images": len(data.images()),
@@ -649,6 +650,21 @@ def sheet_to_surface(sheet, label=None, doc=None):
         return o
     o = _transaction(obj.Document, tr("Sheet to surface"), run)
     return {"object": o.Name, "area_mm2": float(o.Shape.Area)}
+
+
+def set_surface_visible(sheet, visible, doc=None):
+    """Show or hide the surface (light tint and grid) of a curved sheet in
+    the 3D view; the drawing stays. While somebody draws on the sheet in the
+    3D view the surface is always shown. Returns the metadata."""
+    from . import sheet as sheet_mod
+    obj = _sheet(sheet, doc)
+    if not sheet_mod.is_curved(obj):
+        raise InvalidArgumentError(tr("The sheet is flat."))
+    if not isinstance(visible, bool):
+        raise InvalidArgumentError("visible must be True or False")
+    _transaction(obj.Document, tr("Show the surface when not drawing"),
+                 lambda: setattr(obj, "ShowSurface", visible))
+    return _sheet_info(obj)
 
 
 def get_sheet(sheet, doc=None):
@@ -1873,7 +1889,8 @@ PUBLIC = ["list_sheets", "create_sheet", "get_sheet", "regenerate", "set_paper",
           "delete_image_element", "capture_3d_view", "restore_image_view", "capture_underlay",
           "refresh_underlay", "clear_underlay", "set_scale", "resize_sheet", "sheets_visible",
           "set_sheets_visible", "create_sheet_on_face", "create_sheet_from_line",
-          "create_curved_sheet", "strokes_to_curves", "sheet_to_surface", "add_text", "list_texts",
+          "create_curved_sheet", "strokes_to_curves", "sheet_to_surface",
+          "set_surface_visible", "add_text", "list_texts",
           "edit_text", "delete_text", "fill_area", "set_background", "render_png",
           "export_png", "export_pdf", "add_table", "list_tables", "update_table",
           "delete_table", "refresh_tables", "list_notebooks", "create_notebook", "get_notebook",

@@ -32,7 +32,7 @@ class _Command(object):
     instead of letting them escape into FreeCAD."""
 
     def __init__(self, action, icon_file, menu_text, tooltip,
-                 needs_document=True, needs=None, accel=None):
+                 needs_document=True, needs=None, accel=None, in_space=False):
         self._action = action
         self._icon = icon_file
         self._menu_text = menu_text
@@ -40,6 +40,7 @@ class _Command(object):
         self._needs_document = needs_document
         self._needs = needs
         self._accel = accel
+        self._in_space = in_space
 
     def GetResources(self):
         res = {"Pixmap": icon(self._icon),
@@ -58,6 +59,8 @@ class _Command(object):
 
     def IsActive(self):
         if self._needs_document and App.ActiveDocument is None:
+            return False
+        if self._in_space and not _space_enabled():
             return False
         if self._needs is not None:
             try:
@@ -727,6 +730,46 @@ TOOLBAR = []
 MENU = []
 CONTEXT = []
 
+# Experimental: offered when the preference DrawInSpace is on
+IN_SPACE = ("Croquis_SheetFromLine", "Croquis_CurvedSheet", "Croquis_Draw3D",
+            "Croquis_StrokesToCurves", "Croquis_SheetToSurface")
+
+
+def _space_enabled():
+    from . import prefs
+    return bool(prefs.get("DrawInSpace"))
+
+
+def offered(names):
+    """The commands shown to the user, with the current preferences."""
+    return [n for n in names if n not in IN_SPACE or _space_enabled()]
+
+
+def fill_workbench(wb):
+    wb.appendToolbar("Croquis", offered(TOOLBAR))
+    wb.appendMenu("Croquis", offered(MENU))
+
+
+def refresh_workbench():
+    """Toolbar and menu again after a change of preference, without a
+    restart; ends what a hidden command had started."""
+    if not _space_enabled():
+        from . import view3d
+        for mode in (view3d.current(), _line_picker[0]):
+            if mode is not None:
+                mode.stop()
+    wb = Gui.listWorkbenches().get("CroquisWorkbench")
+    try:
+        ready = "Croquis" in wb.listToolbars()
+    except AttributeError:          # never activated: Initialize will do it
+        ready = False
+    if ready:
+        wb.removeToolbar("Croquis")
+        wb.removeMenu("Croquis")
+        fill_workbench(wb)
+        if Gui.activeWorkbench().name() == "CroquisWorkbench":
+            wb.reloadActive()
+
 
 def register():
     """Add every command to FreeCAD."""
@@ -800,24 +843,26 @@ def register():
         ("Croquis_SheetFromLine", _Command(
             sheet_from_line, "SheetFromLine.svg", tr("Sheet from a line"),
             tr("Drag a line in the 3D view: a sheet stands on it, perpendicular to the "
-               "screen, and the view turns to it"))),
+               "screen, and the view turns to it"), in_space=True)),
         ("Croquis_CurvedSheet", _Command(
             curved_sheet, "CurvedSheet.svg", tr("Curved sheet"),
             tr("Sheet on the surface of a curve sliding along another: select two crossing "
                "curves (edges, or sheets with a stroke), or one curve to extrude, then "
-               "draw on it in the 3D view"))),
+               "draw on it in the 3D view"), in_space=True)),
         ("Croquis_Draw3D", _Command(
             draw_in_3d, "Draw3D.svg", tr("Draw in the 3D view"),
             tr("Draw on the selected sheet, flat or curved, directly in the 3D view, with "
-               "the tools of the board (again, or Esc: finish)"), needs=_can_draw_in_3d)),
+               "the tools of the board (again, or Esc: finish)"), needs=_can_draw_in_3d,
+            in_space=True)),
         ("Croquis_StrokesToCurves", _Command(
             strokes_to_curves, "StrokesToCurves.svg", tr("Strokes to 3D curves"),
             tr("Turn the lines, splines, arrows and shapes of the selected sheets into real "
-               "3D curves, to model with them"), needs=lambda: bool(selected_sheets()))),
+               "3D curves, to model with them"), needs=lambda: bool(selected_sheets()),
+            in_space=True)),
         ("Croquis_SheetToSurface", _Command(
             sheet_to_surface, "SheetToSurface.svg", tr("Curved sheet to surface"),
             tr("Turn the surface of the selected curved sheet into a real face"),
-            needs=_curved_selected)),
+            needs=_curved_selected, in_space=True)),
     ]
     for name, cmd in cmds:
         Gui.addCommand(name, cmd)

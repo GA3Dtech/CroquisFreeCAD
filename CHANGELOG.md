@@ -16,8 +16,14 @@ All notable changes to this project are documented here. The format follows
   view, with the tools, pen pressure and undo of the board.
 - *Strokes to 3D curves* and *Curved sheet to surface*: real Part curves
   and faces, to model from the sketch.
+- These commands are experimental and off by default: *Drawing in space
+  (experimental)* in the preferences shows them, without a restart.
+- *Show the surface when not drawing* (right click on a curved sheet in the
+  tree): off, only the drawing remains; the surface comes back while drawing
+  on it in the 3D view.
 - API 1.13.0: `create_sheet_from_line`, `create_curved_sheet`,
-  `strokes_to_curves`, `sheet_to_surface`; sheet metadata gives `curved`.
+  `strokes_to_curves`, `sheet_to_surface`, `set_surface_visible`; sheet
+  metadata gives `curved` and `surface_visible`.
 
 ### Changed
 - CI: FreeCAD 26.3 (final) instead of 26.3rc3.

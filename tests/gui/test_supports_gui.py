@@ -9,7 +9,7 @@ import FreeCADGui as Gui
 import pytest
 from conftest import process, qt
 
-from freecad.croquis import api, capture, commands, sheet, view3d
+from freecad.croquis import api, capture, commands, curved, prefs, sheet, view3d
 
 pytestmark = pytest.mark.gui
 
@@ -21,7 +21,16 @@ SPLINE = {"tool": "spline", "size": 4.0, "color": "#c02020",
 
 
 @pytest.fixture
-def view(doc, croquis_wb):
+def in_space():
+    prefs.put("DrawInSpace", True)
+    commands.refresh_workbench()
+    yield
+    prefs.put("DrawInSpace", False)
+    commands.refresh_workbench()
+
+
+@pytest.fixture
+def view(doc, croquis_wb, in_space):
     App.setActiveDocument(doc.Name)
     v = capture.view_3d(doc)
     v.setAnimationEnabled(False) if hasattr(v, "setAnimationEnabled") else None
@@ -263,3 +272,86 @@ def test_curved_sheet_from_two_sketched_splines(doc, view):
     box = obj.ViewObject.getBoundingBox()
     assert box.XLength == pytest.approx(160, abs=2) and box.ZLength == pytest.approx(160, abs=2)
     assert view3d.current() is not None
+
+
+def surface_shown(obj):
+    from pivy import coin
+    return curved._first(obj.ViewObject.Proxy.scene, coin.SoSwitch).whichChild.getValue() \
+        == coin.SO_SWITCH_ALL
+
+
+def test_surface_hidden_once_the_drawing_is_done(doc, view):
+    _c, _g, QtWidgets, _t = qt()
+    obj = doc.getObject(api.create_curved_sheet(ARC, UPRIGHT, dpi=72, doc=doc)["name"])
+    api.add_strokes(obj, [SPLINE], doc=doc)
+
+    def entry():
+        menu = QtWidgets.QMenu()
+        obj.ViewObject.Proxy.setupContextMenu(obj.ViewObject, menu)
+        return menu, [a for a in menu.actions() if a.isCheckable()][0]
+    view.fitAll()
+    drawn = red(view)
+    assert surface_shown(obj)
+    menu, action = entry()                                  # right click in the tree
+    assert action.isChecked()
+    action.trigger()
+    assert obj.ShowSurface is False and not surface_shown(obj)
+    assert red(view) == pytest.approx(drawn, rel=0.1)       # the drawing stays
+    doc.undo()                                              # one step
+    assert obj.ShowSurface is True and surface_shown(obj)
+    doc.redo()
+    assert obj.ShowSurface is False and not surface_shown(obj)
+    menu, action = entry()
+    assert not action.isChecked()
+    api.add_strokes(obj, [dict(SPLINE, color="#2020c0")], doc=doc)
+    assert not surface_shown(obj)                           # drawn again, still hidden
+    mode = view3d.draw(obj)                                 # back while drawing...
+    assert surface_shown(obj) and obj.ShowSurface is False
+    mode.board.apply()
+    assert surface_shown(obj)
+    mode.stop()                                             # ...gone when finished
+    assert not surface_shown(obj)
+    menu = QtWidgets.QMenu()
+    flat = doc.getObject(api.create_sheet(doc, format="A5L", dpi=72)["name"])
+    flat.ViewObject.Proxy.setupContextMenu(flat.ViewObject, menu)
+    assert not [a for a in menu.actions() if a.isCheckable()]
+
+
+def test_drawing_in_space_is_a_preference(doc, croquis_wb):
+    _c, _g, QtWidgets, _t = qt()
+
+    def shown():
+        process()
+        wb = Gui.activeWorkbench()
+        names = set(wb.getToolbarItems()["Croquis"])
+        bar = [b for b in Gui.getMainWindow().findChildren(QtWidgets.QToolBar)
+               if b.objectName() == "Croquis"][0]
+        return names & set(commands.IN_SPACE), len(bar.actions()), \
+            set(commands.offered(commands.CONTEXT)) & set(commands.IN_SPACE)
+
+    def choose(on):
+        page = prefs.PreferencePage()
+        page.loadSettings()
+        page.space.setChecked(on)
+        page.saveSettings()
+    api.create_sheet(doc, format="A5L", dpi=72)
+    line = Gui.Command.get("Croquis_SheetFromLine")
+    assert prefs.DEFAULTS["DrawInSpace"] is False
+    none, few, context = shown()
+    assert not none and not context and not line.isActive()
+    choose(True)                                            # at once, no restart
+    try:
+        some, many, context = shown()
+        assert len(some) == 4 and many == few + 4 and len(context) == 4
+        assert line.isActive()
+        Gui.activateWorkbench("PartWorkbench")              # changed from elsewhere
+        choose(False)
+        Gui.activateWorkbench("CroquisWorkbench")
+        assert shown() == (set(), few, set())
+        choose(True)
+        obj = [o for o in doc.Objects if sheet.is_sheet(o)][0]
+        view3d.draw(obj)
+        process()
+    finally:
+        choose(False)
+    assert view3d.current() is None and shown()[1] == few

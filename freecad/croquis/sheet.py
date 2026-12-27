@@ -188,7 +188,7 @@ class SheetFeature(object):
     def onChanged(self, obj, prop):
         if prop == "ShowSurface":
             if "Restore" not in obj.State:
-                refresh_display(obj)
+                refresh_surface(obj)
             return
         if prop == "Scale":
             if not _storing and "Restore" not in obj.State and hasattr(obj, "ImagePlane"):
@@ -270,6 +270,11 @@ class ViewProviderSheet(object):
         from .qt import QtGui
         action = menu.addAction(QtGui.QIcon(icon("EditSheet.svg")), tr("Edit sketch sheet"))
         action.triggered.connect(lambda: open_board(vobj.Object))
+        if is_curved(vobj.Object):
+            action = menu.addAction(tr("Show the surface when not drawing"))
+            action.setCheckable(True)
+            action.setChecked(surface_visible(vobj.Object))
+            action.triggered.connect(lambda _c=False: toggle_surface(vobj.Object))
 
     def onDelete(self, vobj, subelements):
         close_board(vobj.Object, save=False)
@@ -331,7 +336,8 @@ def create_curved_sheet(doc, support, dpi=150, paper="transparent", label=None):
     obj.ImagePlane.Placement = App.Placement(App.Vector(*[float(c) for c in support.crossing]),
                                              App.Rotation(x, y, n, "ZYX"))
     obj.addProperty("App::PropertyBool", "ShowSurface", "Croquis",
-                    "Show the surface (tint and grid) under the drawing in the 3D view")
+                    "Show the surface (tint and grid) under the drawing in the 3D view; "
+                    "always shown while drawing in the 3D view")
     obj.ShowSurface = True
     obj.Scale = support.scale
     obj.ImagePlane.Visibility = False
@@ -479,12 +485,51 @@ def refresh_display(obj, picture=None):
         return False
     from . import curved
     from .qt import QtGui
-    curved.build_scene(root, support_of(obj), bool(getattr(obj, "ShowSurface", True)))
+    curved.build_scene(root, support_of(obj), _surface_shown(obj))
     if picture is None and obj.ImagePlane is not None and obj.ImagePlane.ImageFile:
         picture = QtGui.QImage(obj.ImagePlane.ImageFile)
     if picture is not None and not picture.isNull():
         curved.set_picture(root, picture)
     return True
+
+
+_drawing = set()        # sheets being drawn on in the 3D view (_key)
+
+
+def surface_visible(obj):
+    """Curved sheet: is its surface (tint and grid) shown when nobody draws
+    on it? None for a flat sheet."""
+    return bool(getattr(obj, "ShowSurface", True)) if is_curved(obj) else None
+
+
+def _surface_shown(obj):
+    return _key(obj) in _drawing or surface_visible(obj)
+
+
+def refresh_surface(obj):
+    """Show or hide the surface of a curved sheet, its picture untouched."""
+    root = getattr(getattr(obj.ViewObject, "Proxy", None), "scene", None) \
+        if App.GuiUp and is_curved(obj) else None
+    if root is None:
+        return False
+    from . import curved
+    return curved.set_surface_shown(root, _surface_shown(obj))
+
+
+def set_drawing(doc_name, name, drawing):
+    """Drawing on a sheet in the 3D view starts or ends: meanwhile its
+    surface is shown, whatever `ShowSurface` says. (By name: the sheet may
+    be gone when the drawing ends.)"""
+    (_drawing.add if drawing else _drawing.discard)((doc_name, name))
+    doc = App.listDocuments().get(doc_name)
+    obj = doc.getObject(name) if doc is not None else None
+    if obj is not None:
+        refresh_surface(obj)
+
+
+def toggle_surface(obj):
+    from . import api
+    api.set_surface_visible(obj, not surface_visible(obj))
 
 
 _refresh_queue = set()

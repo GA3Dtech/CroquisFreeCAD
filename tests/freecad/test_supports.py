@@ -68,6 +68,19 @@ def test_curved_sheet(doc, cylinder):
     assert obj.Visibility is True and obj.ImagePlane.Visibility is False
 
 
+def test_surface_visible(doc, cylinder):
+    name = cylinder["name"]
+    assert cylinder["surface_visible"] is True
+    assert api.set_surface_visible(name, False, doc=doc)["surface_visible"] is False
+    doc.undo()
+    assert api.get_sheet(name, doc=doc)["surface_visible"] is True
+    flat = api.create_sheet(doc, dpi=72)
+    assert flat["surface_visible"] is None
+    for bad in ((flat["name"], False), (name, 1)):
+        with pytest.raises(errors.InvalidArgumentError):
+            api.set_surface_visible(*bad, doc=doc)
+
+
 def test_flat_only_functions(doc, cylinder):
     for call in (lambda: api.resize_sheet(cylinder["name"], left=10, doc=doc),
                  lambda: api.set_scale(cylinder["name"], 2.0, doc=doc)):
