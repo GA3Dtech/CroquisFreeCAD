@@ -488,6 +488,157 @@ def sheet_on_face():
         _picker.start()
 
 
+# ----------------------------------------------------------------------
+#  Sheet from a line, curved sheet, drawing in the 3D view
+# ----------------------------------------------------------------------
+_line_picker = [None]
+
+
+def sheet_from_line():
+    """Drag a line in the 3D view: a sheet stands on it, perpendicular to
+    the screen; the view turns to it and the board opens. Again: cancel."""
+    from . import view3d
+    if _line_picker[0] is not None:
+        _line_picker[0].stop()
+        return
+    doc = App.ActiveDocument
+
+    def closed():
+        _line_picker[0] = None
+
+    view3d.show_view(view3d.capture.view_3d(doc))
+    _line_picker[0] = view3d.LinePicker(
+        doc, lambda p, q, d: sheet_on_line(doc, p, q, d), closed)
+
+
+def sheet_on_line(doc, start, end, direction):
+    from . import api, prefs, sheet, view3d
+    res = api.create_sheet_from_line(list(start), list(end), list(direction),
+                                     dpi=int(prefs.get("SheetDpi")), doc=doc)
+    obj = doc.getObject(res["name"])
+    background = prefs.get("SheetBackground")
+    if background.startswith("guide_"):         # the model under the strokes
+        try:
+            api.capture_underlay(obj, style=background[6:])
+        except Exception as exc:
+            App.Console.PrintWarning("Croquis: 3D guide not captured (%s)\n" % exc)
+    view3d.face_sheet(obj)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(obj)
+    return sheet.open_board(obj)
+
+
+def selected_curves():
+    """Curves in the selection, in order: edges of the model, objects made
+    of one curve, sheets (their last stroke)."""
+    from . import sheet
+    out = []
+    for sel in Gui.Selection.getSelectionEx("", 0):
+        subs = [s for s in sel.SubElementNames if s.split(".")[-1].startswith("Edge")]
+        if subs:
+            out += [{"object": sel.Object, "sub": s} for s in subs]
+            continue
+        target = sel.Object
+        if sel.SubElementNames and sel.SubElementNames[0]:      # through a group
+            target = sel.Object.getSubObject(sel.SubElementNames[0], retType=1) or target
+        owner = target if sheet.is_sheet(target) else \
+            next((o for o in target.InList if sheet.is_sheet(o)), None)
+        if owner is not None:
+            out.append({"sheet": owner})
+        elif getattr(target, "Shape", None) is not None and target.Shape.Edges \
+                and not target.Shape.Faces:
+            out.append({"object": target})
+    return out
+
+
+def curved_sheet():
+    """Two crossing curves selected: one slides along the other. One: it is
+    extruded across its plane."""
+    from . import api, prefs, sheet, view3d
+    from .qt import QtWidgets
+    doc = App.ActiveDocument
+    curves = selected_curves()
+    if len(curves) not in (1, 2):
+        QtWidgets.QMessageBox.information(
+            Gui.getMainWindow(), "Croquis",
+            tr("Select one or two curves first: edges of the model, or sheets (their last "
+               "stroke is used). Two crossing curves: one slides along the other. One "
+               "curve: it is extruded on both sides."))
+        return
+    for ref in curves:                          # strokes still on an open board
+        board = sheet.board_of(ref["sheet"]) if "sheet" in ref else None
+        if board is not None:
+            board.apply()
+    direction = None
+    if len(curves) == 1:
+        # a straight or 3D curve has no plane: extruded towards the viewer
+        d = view3d.capture.view_3d(doc).getViewDirection()
+        direction = [d.x, d.y, d.z]
+        try:
+            res = api.create_curved_sheet(curves[0], dpi=int(prefs.get("SheetDpi")), doc=doc)
+        except ValueError as exc:
+            if "needs a direction" not in str(exc):
+                raise
+            res = api.create_curved_sheet(curves[0], direction=direction,
+                                          dpi=int(prefs.get("SheetDpi")), doc=doc)
+    else:
+        res = api.create_curved_sheet(curves[0], curves[1], dpi=int(prefs.get("SheetDpi")),
+                                      doc=doc)
+    obj = doc.getObject(res["name"])
+    Gui.Selection.clearSelection()
+    return view3d.draw(obj)
+
+
+def draw_in_3d():
+    """Draw on the selected sheet (or the one of the active board) in the
+    3D view. Again: finish."""
+    from . import view3d
+    if view3d.current() is not None:
+        view3d.current().stop()
+        return
+    obj = _drawable_sheet()
+    if obj is not None:
+        Gui.Selection.clearSelection()
+        view3d.draw(obj)
+
+
+def _drawable_sheet():
+    from . import sheet
+    objs = selected_sheets()
+    if len(objs) == 1:
+        return objs[0]
+    board = sheet.active_board()
+    if board is not None:
+        return board.canvas.document().getObject(board.sheet_name)
+    return None
+
+
+def _can_draw_in_3d():
+    from . import view3d
+    return view3d.current() is not None or _drawable_sheet() is not None
+
+
+def strokes_to_curves():
+    from . import api, sheet
+    for obj in selected_sheets():
+        board = sheet.board_of(obj)
+        if board is not None:
+            board.apply()
+        api.strokes_to_curves(obj)
+
+
+def _curved_selected():
+    from . import sheet
+    objs = selected_sheets()
+    return bool(objs) and all(sheet.is_curved(o) for o in objs)
+
+
+def sheet_to_surface():
+    from . import api
+    for obj in selected_sheets():
+        api.sheet_to_surface(obj)
+
+
 def edit_sheet():
     from . import sheet
     for obj in selected_sheets():
@@ -643,20 +794,48 @@ def register():
                "fitted on it; the page follows the sheet when it changes"),
             needs=_techdraw_ready)),
     ]
+    cmds += [
+        ("Croquis_SheetFromLine", _Command(
+            sheet_from_line, "SheetFromLine.svg", tr("Sheet from a line"),
+            tr("Drag a line in the 3D view: a sheet stands on it, perpendicular to the "
+               "screen, and the view turns to it"))),
+        ("Croquis_CurvedSheet", _Command(
+            curved_sheet, "CurvedSheet.svg", tr("Curved sheet"),
+            tr("Sheet on the surface of a curve sliding along another: select two crossing "
+               "curves (edges, or sheets with a stroke), or one curve to extrude, then "
+               "draw on it in the 3D view"))),
+        ("Croquis_Draw3D", _Command(
+            draw_in_3d, "Draw3D.svg", tr("Draw in the 3D view"),
+            tr("Draw on the selected sheet, flat or curved, directly in the 3D view, with "
+               "the tools of the board (again, or Esc: finish)"), needs=_can_draw_in_3d)),
+        ("Croquis_StrokesToCurves", _Command(
+            strokes_to_curves, "StrokesToCurves.svg", tr("Strokes to 3D curves"),
+            tr("Turn the lines, splines, arrows and shapes of the selected sheets into real "
+               "3D curves, to model with them"), needs=lambda: bool(selected_sheets()))),
+        ("Croquis_SheetToSurface", _Command(
+            sheet_to_surface, "SheetToSurface.svg", tr("Curved sheet to surface"),
+            tr("Turn the surface of the selected curved sheet into a real face"),
+            needs=_curved_selected)),
+    ]
     for name, cmd in cmds:
         Gui.addCommand(name, cmd)
     TOOLBAR[:] = [name for name, _c in cmds]
     MENU[:] = list(TOOLBAR)
     TOOLBAR.remove("Croquis_ShowPanel")         # menu only
-    for name in ("Croquis_MoveToNotebook", "Croquis_ShowIn3D"):
+    for name in ("Croquis_MoveToNotebook", "Croquis_ShowIn3D", "Croquis_SheetToSurface"):
         TOOLBAR.remove(name)                    # menu and context menu
     for name, after in (("Croquis_NewNotebookPage", "Croquis_NewSheetFromClipboard"),
                         ("Croquis_ScreenCapture", "Croquis_NewNotebookPage"),
-                        ("Croquis_SendToTechDraw", "Croquis_ExportPng")):
+                        ("Croquis_SendToTechDraw", "Croquis_ExportPng"),
+                        ("Croquis_SheetFromLine", "Croquis_SheetOnFace"),
+                        ("Croquis_CurvedSheet", "Croquis_SheetFromLine"),
+                        ("Croquis_Draw3D", "Croquis_CurvedSheet"),
+                        ("Croquis_StrokesToCurves", "Croquis_Draw3D")):
         for lst in (TOOLBAR, MENU):
             lst.remove(name)
             lst.insert(lst.index(after) + 1, name)
     CONTEXT[:] = ["Croquis_EditSheet", "Croquis_InsertImage", "Croquis_InsertTable",
                   "Croquis_ExportPng",
                   "Croquis_ExportPdf", "Croquis_SendToTechDraw", "Croquis_MoveToNotebook",
-                  "Croquis_ShowIn3D"]
+                  "Croquis_ShowIn3D", "Croquis_Draw3D", "Croquis_CurvedSheet",
+                  "Croquis_StrokesToCurves", "Croquis_SheetToSurface"]

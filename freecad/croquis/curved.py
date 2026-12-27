@@ -120,6 +120,9 @@ def build_scene(root, support, show_surface=True):
     mat = coin.SoMaterial()
     mat.diffuseColor = (1.0, 1.0, 1.0)
     picture.addChild(mat)
+    quality = coin.SoComplexity()           # mipmaps: thin strokes seen from afar
+    quality.textureQuality = 1.0
+    picture.addChild(quality)
     picture.addChild(coin.SoTexture2())
     uv = [(i / float(n), j / float(n)) for j in range(n + 1) for i in range(n + 1)]
     tex = coin.SoTextureCoordinate2()

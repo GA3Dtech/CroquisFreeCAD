@@ -59,7 +59,7 @@ def support_of(obj):
     from . import support
     if is_curved(obj):
         return support.CurvedSupport.from_json(obj.Support)
-    plc = obj.ImagePlane.getGlobalPlacement()
+    plc = obj.ImagePlane.Placement
     rot = plc.Rotation
     return support.FlatSupport(tuple(plc.Base), tuple(rot.multVec(App.Vector(1, 0, 0))),
                                tuple(rot.multVec(App.Vector(0, 1, 0))),

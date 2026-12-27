@@ -1225,6 +1225,8 @@ class SheetBoard(QtWidgets.QWidget):
 
     PREVIEW_DELAY_MS = 400      # pause after a change before the 3D preview
 
+    closing = QtCore.Signal()
+
     def __init__(self, sheet, title, on_apply=None, export_path="", parent=None,
                  on_preview=None):
         QtWidgets.QWidget.__init__(self, parent)
@@ -1571,6 +1573,9 @@ class SheetBoard(QtWidgets.QWidget):
         except ValueError as exc:
             QtWidgets.QMessageBox.warning(self, "Croquis", str(exc))
 
+    def pick_color(self):
+        self._pick_color()
+
     def _pick_color(self):
         """Colour with its transparency: the alpha channel of the dialog is
         the tool's (or the selection's) opacity."""
@@ -1598,6 +1603,13 @@ class SheetBoard(QtWidgets.QWidget):
             self._preview_timer.start()
         except RuntimeError:        # board being deleted: its timer goes first
             self.on_preview = None
+
+    def stop_pending_preview(self):
+        """The 3D view was just updated by other means."""
+        try:
+            self._preview_timer.stop()
+        except RuntimeError:
+            pass
 
     def stop_preview(self):
         """No more live 3D (the board closes: its undo stack still signals
@@ -1630,6 +1642,7 @@ class SheetBoard(QtWidgets.QWidget):
         self.mark_saved()
 
     def closeEvent(self, event):
+        self.closing.emit()             # a drawing in the 3D view ends first
         self.stop_preview()
         self.canvas.commit_text()       # a text being typed is kept
         if self.is_modified():
