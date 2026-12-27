@@ -237,3 +237,29 @@ def test_curved_sheet_command(doc, view):
     Gui.runCommand("Croquis_SheetToSurface")
     assert doc.getObject(obj.Name + "_Curves").Shape.Edges
     assert doc.getObject(obj.Name + "_Surface").Shape.Faces
+
+
+def test_curved_sheet_from_two_sketched_splines(doc, view):
+    """The splines drawn on two crossing sheets, selected in the tree."""
+    top = api.create_sheet(doc, format="custom", width_mm=200, height_mm=200, plane="XY", dpi=72)
+    side = api.create_sheet(doc, format="custom", width_mm=200, height_mm=200, plane="YZ",
+                            dpi=72)
+    api.add_strokes(top["name"], [{"tool": "spline",
+                                   "points": [[20, 80], [100, 110], [180, 80]]}], doc=doc)
+    board = sheet.open_board(doc.getObject(side["name"]))   # drawn, board still open
+    process()
+    from freecad.croquis import model
+    from freecad.croquis.canvas import undo
+    chain = [(95, 180, 1), (92, 150, 1), (90, 50, 1), (85, 20, 1)]
+    board.canvas.undo_stack.push(undo.AddStroke(
+        board.canvas, model.Stroke("spline", "#1b1b1d", 1.5, 1.0, "lines", chain)))
+    group = sheet.container(doc)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, group.Name, top["name"] + ".")
+    Gui.Selection.addSelection(doc.Name, group.Name, side["name"] + ".")
+    Gui.runCommand("Croquis_CurvedSheet")
+    process()
+    (obj,) = [o for o in doc.Objects if sheet.is_sheet(o) and sheet.is_curved(o)]
+    box = obj.ViewObject.getBoundingBox()
+    assert box.XLength == pytest.approx(160, abs=2) and box.ZLength == pytest.approx(160, abs=2)
+    assert view3d.current() is not None

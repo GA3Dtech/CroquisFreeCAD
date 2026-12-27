@@ -164,6 +164,8 @@ class ViewInput(QtCore.QObject):
                 return True
             return False
         if obj is not self.viewport:
+            if t == E.Resize:
+                QtCore.QTimer.singleShot(0, self.resized)
             return False
         if t not in PRESS and t not in MOVE and t not in RELEASE:
             return False
@@ -206,6 +208,9 @@ class ViewInput(QtCore.QObject):
         pass
 
     def hover(self, pos, mods):
+        pass
+
+    def resized(self):
         pass
 
     def wants_key(self, event):
@@ -356,7 +361,12 @@ class Draw3D(ViewInput):
         """Small bar over the 3D view: the board's own tool actions."""
         bar = QtWidgets.QToolBar(self.widget)
         bar.setIconSize(QtCore.QSize(20, 20))
-        bar.setAutoFillBackground(True)
+        bar.setObjectName("CroquisDraw3DBar")
+        pal = Gui.getMainWindow().palette()     # (the 3D view has its own, black)
+        bar.setStyleSheet("#CroquisDraw3DBar { background: %s; border: 1px solid %s; "
+                          "border-radius: 6px; padding: 2px; }"
+                          % (pal.color(QtGui.QPalette.Window).name(),
+                             pal.color(QtGui.QPalette.Mid).name()))
         for key in TOOLS:
             bar.addAction(self.board.tool_actions[key])
         bar.addSeparator()
@@ -377,18 +387,25 @@ class Draw3D(ViewInput):
         a.setToolTip(tr("Stop drawing in the 3D view") + " (Esc)")
         a.triggered.connect(lambda _c=False: self.stop())
         bar.addAction(a)
-        bar.move(8, 8)
+        self.bar = bar
         bar.show()
-        bar.raise_()
-
-        def fit():                      # its buttons are laid out by now
-            try:
-                bar.resize(bar.sizeHint())
-            except RuntimeError:
-                pass
-        fit()
-        QtCore.QTimer.singleShot(0, fit)
+        self._place_bar()
+        QtCore.QTimer.singleShot(0, self._place_bar)    # its buttons are laid out by now
         return bar
+
+    def _place_bar(self):
+        """Top centre: docks laid over the view sit on its sides."""
+        try:
+            size = self.bar.sizeHint()
+            width = min(size.width(), self.widget.width())
+            self.bar.setGeometry(max(0, (self.widget.width() - width) // 2), 6, width,
+                                 size.height())
+            self.bar.raise_()
+        except RuntimeError:            # already deleted
+            pass
+
+    def resized(self):
+        self._place_bar()
 
     def obj(self):
         doc = App.listDocuments().get(self.doc_name)

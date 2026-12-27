@@ -119,6 +119,10 @@ def build_scene(root, support, show_surface=True):
     picture.addChild(offset)
     mat = coin.SoMaterial()
     mat.diffuseColor = (1.0, 1.0, 1.0)
+    # the picture's holes are in its texture: a hair of transparency tells
+    # viewport effects that only look at materials (ambient occlusion...)
+    # not to take it for an opaque wall
+    mat.transparency = 0.012
     picture.addChild(mat)
     quality = coin.SoComplexity()           # mipmaps: thin strokes seen from afar
     quality.textureQuality = 1.0

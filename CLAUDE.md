@@ -22,6 +22,9 @@ by a linked `Image::ImagePlane`. Read `README.md` first; the full design
 | `freecad/croquis/canvas/tools.py` | One object per tool: brushes, straight line, spline, erasers, vector edit |
 | `freecad/croquis/canvas/undo.py` | QUndoStack commands at stroke level |
 | `freecad/croquis/images.py` | Pictures: reading (EXIF orientation), reduction to the useful resolution, clipboard / drop data |
+| `freecad/croquis/support.py` | Where a sheet lies: `FlatSupport` / `CurvedSupport` (two curves), sheet point <-> 3D point, ray hits — pure numpy |
+| `freecad/croquis/curved.py` | Curved sheets: Coin scene (textured surface), curves read from the document, strokes / surface to Part shapes |
+| `freecad/croquis/view3d.py` | Pen and mouse in the 3D view: `LinePicker`, `Draw3D` (feeds the open board) |
 | `freecad/croquis/techdraw.py` | Sheets on TechDraw pages: plain `DrawViewImage` with the render in `ImageIncluded`, refreshed on every sheet write |
 | `freecad/croquis/screen.py` | Screen capture of a region (desktop, or FreeCAD's window on Wayland) with a frozen-screen picker |
 | `freecad/croquis/tables.py` | Spreadsheet ranges read into table elements (values, styles, sizes); `render/table.py` draws them |
@@ -38,7 +41,7 @@ by a linked `Image::ImagePlane`. Read `README.md` first; the full design
 | `freecad/croquis/resources/palettes/` | Marker palettes (JSON) |
 | `tools/i18n.py` | Check / update the translation tables (Python and QML) |
 | `tests/` | Test suite, see *Testing*; `tests/fixtures/legacy/` frozen files (never regenerate) |
-| `.github/workflows/ci.yml` | CI: lint, unit, render, FreeCAD 1.1.4 / 26.3rc2 / 27.1 dev (integration, vanilla, GUI) |
+| `.github/workflows/ci.yml` | CI: lint, unit, render, FreeCAD 1.1.4 / 26.3 / 27.1 dev (integration, vanilla, GUI) |
 
 The repository lives directly in the user's FreeCAD `Mod` folder
 (`~/.local/share/FreeCAD/v26-3/Mod/CroquisFreeCAD`): changes are live after a
@@ -143,7 +146,7 @@ the feel of drawing can only be checked by hand: say so explicitly.
 | all | lint, translations and every level | `tests/run_all.sh` |
 
 - `.venv`: `uv venv .venv && uv pip install --python .venv/bin/python pytest ruff PySide6 numpy`.
-- `tests/run_all.sh` uses `FREECAD_APPIMAGE` (default the user's 26.3 RC1
+- `tests/run_all.sh` uses `FREECAD_APPIMAGE` (default the user's 26.3
   AppImage; an extracted `AppRun` works too), an isolated
   `FREECAD_USER_HOME` with the repository linked in its `Mod` folder, and
   installs pytest for FreeCAD's Python. `tests/run_in_freecad.py` runs pytest

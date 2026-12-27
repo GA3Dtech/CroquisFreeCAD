@@ -37,7 +37,11 @@ from freecad.croquis import api
 | `list_sheets(doc=None)` | list of sheet metadata |
 | `create_sheet(doc=None, format="A4L", dpi=150, paper="transparent", plane="XZ", placement=None, label=None, width_mm=None, height_mm=None)` | metadata of the new sheet (`format="custom"` with `width_mm`, `height_mm`) |
 | `create_sheet_on_face(obj, face, point=None, up=None, dpi=150, label=None, doc=None)` | metadata of a new transparent sheet laid on a face of the model (`face` "Face3" or a full sub-name through containers), framed on it, facing out, a hair above it, at the face's real size; `point` [x, y, z] sets the tangent plane of a curved face, `up` [x, y, z] what reads as up on the sheet (default global Z) |
-| `get_sheet(sheet, doc=None)` | metadata: name, label, format, size in mm, dpi, paper, plane, image plane name, stroke counts, layers, `notebook` (name or `None`), `techdraw_views` |
+| `create_sheet_from_line(start, end, direction, depth_mm=None, dpi=150, paper="transparent", label=None, doc=None)` | metadata of a new flat sheet standing on the line from `start` to `end` ([x, y, z], global mm): its plane holds the line and `direction` (the viewing direction for a line drawn on the screen); `depth_mm`: size along the direction (A4 proportions by default) |
+| `create_curved_sheet(curve_a, curve_b=None, depth_mm=None, direction=None, dpi=150, paper="transparent", label=None, doc=None)` | metadata of a new sheet lying on a curved surface: `curve_b` slides along `curve_a` (they must cross, or nearly); without `curve_b`, `curve_a` is extruded on both sides along `direction` (default: across its plane) over `depth_mm`. See *Curved sheets* |
+| `strokes_to_curves(sheet, strokes=None, label=None, doc=None)` | `{"object", "strokes", "edges"}` — a `Part::Feature` with the centre lines of the strokes as real 3D curves, on a flat or curved sheet (default: every line, spline, arrow and vector shape; freehand strokes given by index are smoothed) |
+| `sheet_to_surface(sheet, label=None, doc=None)` | `{"object", "area_mm2"}` — the surface of a curved sheet as a real face |
+| `get_sheet(sheet, doc=None)` | metadata: name, label, format, size in mm, dpi, paper, plane, image plane name, stroke counts, layers, `curved`, `notebook` (name or `None`), `techdraw_views` |
 | `list_strokes(sheet, layer=None, doc=None)` | strokes in drawing order (stroke format + `index`, `kind`) |
 | `add_strokes(sheet, strokes, doc=None)` | `{"indices": [...], "sheet": metadata}` — all strokes are validated before anything changes |
 | `add_arrow(sheet, points, curved=False, head_start=False, head_end=True, style="open", width_mm=0.8, color="#1b1b1d", layer="lines", head_size_mm=0.0, opacity=1.0, doc=None)` | like `add_strokes` — tail at `points[0]`, tip at `points[-1]`; straight with 2 points, a smooth curve through all points when `curved` |
@@ -178,6 +182,34 @@ the render in the document (`ImageIncluded`): the page shows it in a
 FreeCAD without Croquis, and after the file is moved. A table follows its
 spreadsheet: it is read again each time the sheet is written; merged
 cells show as separate cells (not readable from Python).
+
+## Curved sheets
+
+A curve is given as:
+
+- a list of points it goes through, `[[x, y, z], ...]` (global mm);
+- `{"object": name, "sub": "Edge1"}`, or an object made of one open curve;
+- `{"sheet": name, "stroke": index}`: a stroke of another sheet (the last
+  one by default).
+
+The curves are read once: changing them later does not move the sheet.
+
+```python
+from freecad.croquis import api
+doc = App.ActiveDocument
+s = api.create_curved_sheet([[-150, 40, 0], [0, -50, 0], [160, 30, 0]],
+                            [[0, -10, -70], [0, -50, 0], [0, -20, 80]], doc=doc)
+api.add_strokes(s["name"], [{"tool": "spline", "points": [[20, 95], [150, 30], [280, 90]]}],
+                doc=doc)
+api.strokes_to_curves(s["name"], doc=doc)        # a Part::Feature to model with
+```
+
+A curved sheet is an ordinary sheet (strokes in mm on its flat paper,
+pictures, texts, exports). Its long side is 297 mm and its `scale` gives
+the real size. The drawing is not stretched along the two curves; away
+from them it is, a little, when both are curved. `resize_sheet`,
+`set_scale` and the 3D guides raise `InvalidArgumentError` on it. In a
+FreeCAD without Croquis, its render stays in its (hidden) flat image plane.
 
 ## Scope
 

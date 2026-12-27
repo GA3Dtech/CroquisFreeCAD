@@ -223,7 +223,7 @@ sans tenir compte des dpi), et deux propriétés dynamiques
 (`CroquisSheet`, `CroquisScale`) la relient à la feuille, mise à jour à
 chaque écriture. Les deux arrivent dans la même version.
 
-**Prochaine étape : feuille depuis un trait**
+**v0.6 : feuille depuis un trait** (fait)
 
 Idée reprise des applications de dessin 3D sur tablette : dessiner le plan au
 lieu de le choisir dans une liste.
@@ -241,7 +241,7 @@ lieu de le choisir dans une liste.
 - L'objet créé reste une feuille ordinaire avec son `Image::ImagePlane` :
   rien ne change pour un FreeCAD sans l'addon.
 
-**Ensuite : feuilles courbes**
+**v0.6 : feuilles courbes** (étapes 1 à 4 faites)
 
 Une surface définie par deux splines sécantes, l'une glissant le long de
 l'autre : `S(u, v) = A(u) + B(v) - P`, P étant leur intersection. Chaque
@@ -259,6 +259,14 @@ Contraintes : `Image::ImagePlane` est plat, donc l'image à plat reste dans le
 document, masquée, pour un FreeCAD sans l'addon ; le dessin s'étire si les
 deux splines sont courbes (paramétrage par longueur d'arc pour limiter) ;
 l'ordre d'affichage de surfaces transparentes superposées est à vérifier.
+
+*Choix faits (0.6).* `support.py` décrit où repose une feuille (plan ou
+surface) avec deux questions : point 3D d'un point de la feuille, point de la
+feuille visé par un rayon. La feuille courbe dessine elle-même sa surface
+texturée (ViewProvider) ; ses courbes sont copiées dans la propriété
+`Support`. Le dessin dans la vue 3D transmet les points du stylet à la planche
+ouverte : outils, pression et annulation sont les siens. Reste possible : lien
+paramétrique vers les courbes sources, guide 3D déplié sur une feuille courbe.
 
 **Au-delà**
 - Export SVG.

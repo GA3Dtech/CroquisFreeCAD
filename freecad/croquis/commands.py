@@ -534,20 +534,22 @@ def selected_curves():
     from . import sheet
     out = []
     for sel in Gui.Selection.getSelectionEx("", 0):
-        subs = [s for s in sel.SubElementNames if s.split(".")[-1].startswith("Edge")]
-        if subs:
-            out += [{"object": sel.Object, "sub": s} for s in subs]
-            continue
-        target = sel.Object
-        if sel.SubElementNames and sel.SubElementNames[0]:      # through a group
-            target = sel.Object.getSubObject(sel.SubElementNames[0], retType=1) or target
-        owner = target if sheet.is_sheet(target) else \
-            next((o for o in target.InList if sheet.is_sheet(o)), None)
-        if owner is not None:
-            out.append({"sheet": owner})
-        elif getattr(target, "Shape", None) is not None and target.Shape.Edges \
-                and not target.Shape.Faces:
-            out.append({"object": target})
+        # one entry per top-level object: things picked in the same group
+        # are its sub-names
+        for sub in list(sel.SubElementNames) or [""]:
+            if sub.split(".")[-1].startswith("Edge"):
+                out.append({"object": sel.Object, "sub": sub})
+                continue
+            target = sel.Object
+            if sub:
+                target = sel.Object.getSubObject(sub, retType=1) or target
+            owner = target if sheet.is_sheet(target) else \
+                next((o for o in target.InList if sheet.is_sheet(o)), None)
+            if owner is not None:
+                out.append({"sheet": owner})
+            elif getattr(target, "Shape", None) is not None and target.Shape.Edges \
+                    and not target.Shape.Faces:
+                out.append({"object": target})
     return out
 
 

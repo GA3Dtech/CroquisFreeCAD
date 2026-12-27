@@ -4,9 +4,8 @@
 # FreeCAD builds.
 #
 # Supported FreeCAD: 1.1.x, 26.3 and 27.1 (development). Versions are pinned:
-# 1.1.4 (last 1.1.x), 26.3rc3 (no stable 26.3 yet: move to it when it is
-# released), and a weekly development build for 27.1 (bump the tag from time
-# to time).
+# 1.1.4 (last 1.1.x), 26.3, and a weekly development build for 27.1 (bump
+# the tag from time to time).
 name: CI
 
 on:
@@ -78,7 +77,7 @@ jobs:
       matrix:
         include:
           - freecad: "1.1.4"
-          - freecad: "26.3rc3"
+          - freecad: "26.3"
           - freecad: "weekly-2026.11.25"
     env:
       CROQUIS_WORK: ${{ github.workspace }}/work
@@ -121,7 +120,7 @@ jobs:
       matrix:
         include:
           - freecad: "1.1.4"
-          - freecad: "26.3rc3"
+          - freecad: "26.3"
           - freecad: "weekly-2026.11.25"
     env:
       CROQUIS_WORK: ${{ github.workspace }}/work

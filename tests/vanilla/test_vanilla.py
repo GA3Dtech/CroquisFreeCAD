@@ -62,8 +62,9 @@ def test_open_without_addon(path, tmp_path):
             assert pic.width() == round(o.SheetWidth.Value * dpi / 25.4)
             assert pic.height() == round(o.SheetHeight.Value * dpi / 25.4)
             assert to_array(pic)[:, :, 3].max() > 0, "empty image"
-            assert img.XSize.Value == pytest.approx(o.SheetWidth.Value)
-            assert img.YSize.Value == pytest.approx(o.SheetHeight.Value)
+            k = getattr(o, "Scale", 1.0)
+            assert img.XSize.Value == pytest.approx(o.SheetWidth.Value * k)
+            assert img.YSize.Value == pytest.approx(o.SheetHeight.Value * k)
             plane = plane_of(img.Placement.Rotation)
             assert plane is not None
             if o.Label.startswith("plane_"):

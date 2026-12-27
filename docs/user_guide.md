@@ -22,6 +22,7 @@ are given in English.
 - [A sheet from the clipboard, at scale](#a-sheet-from-the-clipboard-at-scale)
 - [Capturing the 3D view](#capturing-the-3d-view)
 - [Back in 3D](#back-in-3d)
+- [Drawing in space](#drawing-in-space)
 - [Notebook](#notebook)
 - [TechDraw](#techdraw)
 - [Exports](#exports)
@@ -201,6 +202,40 @@ Sketches complete a partial model and stay editable: double-click a sheet
 in the tree to reopen its board.
 
 ![Intent sketch placed in the scene, model built over it](images/01_overpaint_sketch_over_model.png)
+
+## Drawing in space
+
+**Sheet from a line** replaces the choice of a plane: turn the model, drag
+a line in the 3D view (`Shift` for 15° steps, `Esc` cancels). The sheet
+holds that line and your line of sight, at the depth of the model under the
+line. The view turns to face it and the board opens.
+
+**Curved sheet** makes a surface out of two crossing curves, one sliding
+along the other. The curves can be edges of the model, or strokes: select
+two sheets, their last stroke is used. They need not touch exactly. With a
+single curve selected, it is extruded on both sides, like a rolled sheet of
+metal.
+
+**Draw in the 3D view** works on the selected sheet, flat or curved. A bar
+at the top of the view holds the tools, undo, the colour, *Look straight at
+the sheet* and *Finish*. Tool keys (`P`, `G`, `M`, `L`, `S`…), `Ctrl+Z`,
+`[` and `]` work as on the board, whose tab stays open beside. Off the
+sheet, the left button does what it always does.
+
+![Drawing on a curved sheet in the 3D view](images/30_draw_in_3d.png)
+
+**Strokes to 3D curves** turns lines, splines, arrows and shapes into real
+curves lying on the sheet, and **Curved sheet to surface** its surface into
+a face: the sketch becomes the start of the model.
+
+Good to know:
+
+- The drawing keeps its lengths along the two curves. Elsewhere it
+  stretches a little when both are curved; an extruded sheet never does.
+- The curves are read once: edit them, then make the sheet again.
+- Without Croquis, FreeCAD shows neither the surface nor its picture, but
+  the flat render is kept in the sheet's hidden image plane, and the
+  curves and faces you made are ordinary Part objects.
 
 ## Notebook
 

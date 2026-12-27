@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- *Sheet from a line*: drag a line in the 3D view, a flat sheet stands on
+  it, perpendicular to the screen, at the depth of the model.
+- *Curved sheet*: a sheet lying on the surface of a curve sliding along
+  another (edges, or the last strokes of two sheets), or of one extruded
+  curve. The drawing follows the surface live.
+- *Draw in the 3D view*: draw on a flat or curved sheet directly in the 3D
+  view, with the tools, pen pressure and undo of the board.
+- *Strokes to 3D curves* and *Curved sheet to surface*: real Part curves
+  and faces, to model from the sketch.
+- API 1.13.0: `create_sheet_from_line`, `create_curved_sheet`,
+  `strokes_to_curves`, `sheet_to_surface`; sheet metadata gives `curved`.
+
+### Changed
+- CI: FreeCAD 26.3 (final) instead of 26.3rc3.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

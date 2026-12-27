@@ -38,7 +38,7 @@ language (English, French, German, Italian, Spanish).
 
 ## Status
 
-Version 0.5.0.
+Version 0.5.0 (0.6 in development: curved sheets, drawing in the 3D view).
 
 | Feature | State |
 |---|---|
@@ -60,7 +60,10 @@ Version 0.5.0.
 | Fill tool (paint bucket), background changed afterwards | done |
 | Colour palettes (cool, warm and neutral greys, accents), transparent colours | done |
 | Camera-aligned guide for an existing sheet | next |
-| Sheet from a line: draw a line in the 3D view, get a sheet standing on it, perpendicular to the screen | next |
+| Sheet from a line: draw a line in the 3D view, get a sheet standing on it, perpendicular to the screen | done (0.6) |
+| Curved sheets: a curve sliding along another, or extruded | done (0.6) |
+| Drawing directly in the 3D view, on flat and curved sheets | done (0.6) |
+| Strokes turned into real 3D curves, curved sheets into surfaces | done (0.6) |
 | Notebook: pages kept off the 3D scene, grouped in the tree, exported as one PDF | done |
 | Sheets and notebook pages on TechDraw pages, kept up to date | done |
 | Screen capture of a region (any application, or FreeCAD's window) into the board or a notebook page | done |
@@ -116,6 +119,10 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **New notebook page** | Adds a page (A4 portrait, white) to the selected notebook, else to the document's first one, else to a new notebook, and opens the board. |
 | **Screen capture** | Freezes the screen; drag a rectangle over anything (a TechDraw view, a web page, a PDF, another application; `Esc` or right click cancels). The picture goes onto the open board at its size on screen, else onto a new notebook page shaped like it. Where the system refuses a full screen capture (Wayland), FreeCAD's own window is offered. |
 | **Sketch on a face** | Click a face of the model (or select it first): a transparent sheet is laid on it, framed on the face, facing out, up as seen on screen, with a shaded 3D guide of the face under the strokes, and the board opens. Ideal to annotate a part; on a curved face the sheet takes the tangent plane at the click. |
+| **Sheet from a line** | Drag a line in the 3D view (`Shift`: 15° steps): a flat sheet stands on it, perpendicular to the screen, at the depth of the model under the line. The view turns to it and the board opens. |
+| **Curved sheet** | Select two crossing curves (edges, or sheets: their last stroke is used): one slides along the other and makes the surface of a new sheet. With one curve, it is extruded on both sides. Then draw on it in the 3D view. |
+| **Draw in the 3D view** | Draw on the selected sheet, flat or curved, without leaving the 3D view (`Esc`: finish). |
+| **Strokes to 3D curves** | Turns the lines, splines, arrows and shapes of the selected sheets into real curves, to model with them. |
 | **Insert image…** | Puts a picture file on the selected sheet. |
 | **Insert table…** | Puts cells of a spreadsheet of the document on the selected sheet (or its open board) as a table that follows the spreadsheet. |
 | **Capture 3D view** | Takes a picture of the document's 3D view (resolution, background, sheets hidden) onto a new sheet or the open board, to draw, arrow and write on it; the picture remembers the camera ("Back to this view" in its panel). |
@@ -123,6 +130,7 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **Export sheet as PNG** | Saves the selected sheet as a PNG (transparent where the paper is transparent). |
 | **Send to TechDraw** | Puts the selected sheet or page on the selected TechDraw page, else on a new A4 page, fitted on it, and opens the page. The view follows the sheet each time it is written. |
 | **Show / hide the sketches** | Shows or hides every sketch sheet of the document at once (`C`, `V`); notebook pages stay hidden. |
+| **Curved sheet to surface** | (Menu and tree context menu.) Turns the surface of a curved sheet into a real face. |
 | **Move to notebook** / **Show in 3D** | (Menu and tree context menu.) Makes the selected sheets pages of the notebook, off the 3D view, or takes pages out of it, back in the scene. |
 
 ![New sheet dialog](docs/images/05_new_sheet_dialog_qml.png)
@@ -139,6 +147,29 @@ a sheet of it, give it its real size with the Scale tool (`K`), then place
 it in 3D with *Transform*.
 
 ![Sheet from the clipboard, scaled and placed in 3D](docs/media/g08_sheet_from_clipboard_scale.gif)
+
+### Drawing in space
+
+![Drawing on a curved sheet in the 3D view](docs/images/30_draw_in_3d.png)
+
+*A curved sheet, drawn on directly in the 3D view: marker, splines, arrow
+and text follow the surface.*
+
+1. **Sheet from a line**: drag a line where a plane is needed, draw a
+   spline on it. Do it again across the first sheet.
+2. **Curved sheet** with both sheets selected: the two splines make a
+   surface, one sliding along the other.
+3. **Draw in the 3D view**: the pen lands on the sheet, with the tools,
+   pressure, colours and undo of the board, from the small bar at the top
+   of the view. Away from the sheet, and with the other mouse buttons, the
+   view turns as usual.
+4. **Strokes to 3D curves**: the splines become real curves on that
+   surface, ready for Part, Curves or PartDesign.
+
+A transparent curved sheet shows a light tint and a grid; its *Show
+Surface* property hides them. Its size comes from its curves: *Sheet
+size…*, the scale tool and the 3D guide are for flat sheets. The source
+curves are read once.
 
 ### Notebook
 
@@ -302,7 +333,7 @@ tests/run_all.sh unit       # or render / freecad / vanilla / gui
 
 Unit and rendering tests run on plain Python (pytest, PySide6, numpy); the
 other levels run inside a FreeCAD AppImage (`FREECAD_APPIMAGE`). The CI runs
-them all on FreeCAD 1.1.4, 26.3rc3 and a 27.1 development build, including a check that every file
+them all on FreeCAD 1.1.4, 26.3 and a 27.1 development build, including a check that every file
 written by Croquis opens in a FreeCAD **without the addon**, its image plane
 intact.
 
