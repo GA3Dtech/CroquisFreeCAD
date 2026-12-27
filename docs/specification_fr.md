@@ -241,6 +241,25 @@ lieu de le choisir dans une liste.
 - L'objet créé reste une feuille ordinaire avec son `Image::ImagePlane` :
   rien ne change pour un FreeCAD sans l'addon.
 
+**Ensuite : feuilles courbes**
+
+Une surface définie par deux splines sécantes, l'une glissant le long de
+l'autre : `S(u, v) = A(u) + B(v) - P`, P étant leur intersection. Chaque
+point de la surface a donc sa place sur une feuille 2D, et tout Croquis
+(planche, feutres, calques, annulation) sert tel quel.
+1. Prototype : image d'une feuille plaquée sur la surface dans la vue 3D, sur
+   les trois versions de FreeCAD.
+2. Feuille courbe dessinée à plat sur la planche, résultat courbé en direct
+   dans la vue 3D.
+3. Conversion des traits vectoriels en vraies courbes 3D posées sur la
+   surface, réutilisables pour modéliser et lisibles sans l'addon.
+4. Dessin directement dans la vue 3D : stylet projeté sur la surface.
+
+Contraintes : `Image::ImagePlane` est plat, donc l'image à plat reste dans le
+document, masquée, pour un FreeCAD sans l'addon ; le dessin s'étire si les
+deux splines sont courbes (paramétrage par longueur d'arc pour limiter) ;
+l'ordre d'affichage de surfaces transparentes superposées est à vérifier.
+
 **Au-delà**
 - Export SVG.
 - Pointe biseautée sensible à l'inclinaison, palettes personnalisées.
