@@ -48,6 +48,31 @@ def is_sheet(obj):
     return getattr(proxy, "Type", None) == TYPE
 
 
+def is_curved(obj):
+    """A sheet lying on a curved surface (see curved.py)."""
+    return bool(getattr(obj, "Support", ""))
+
+
+def support_of(obj):
+    """Where the sheet lies in space: support.FlatSupport (its image plane)
+    or support.CurvedSupport."""
+    from . import support
+    if is_curved(obj):
+        return support.CurvedSupport.from_json(obj.Support)
+    plc = obj.ImagePlane.getGlobalPlacement()
+    rot = plc.Rotation
+    return support.FlatSupport(tuple(plc.Base), tuple(rot.multVec(App.Vector(1, 0, 0))),
+                               tuple(rot.multVec(App.Vector(0, 1, 0))),
+                               float(getattr(obj, "Scale", 1.0) or 1.0),
+                               obj.SheetWidth.Value, obj.SheetHeight.Value)
+
+
+def display_object(obj):
+    """The object showing the sheet in the 3D view: its image plane, or the
+    sheet itself when it is curved (its flat image plane stays hidden)."""
+    return obj if is_curved(obj) else obj.ImagePlane
+
+
 def plane_rotation(plane):
     """Rotation putting the image (X right, Y up, facing +Z) on a plane of
     the document, seen the right way up from the matching standard view."""
@@ -161,6 +186,10 @@ class SheetFeature(object):
         self.setup(obj)
 
     def onChanged(self, obj, prop):
+        if prop == "ShowSurface":
+            if "Restore" not in obj.State:
+                refresh_display(obj)
+            return
         if prop == "Scale":
             if not _storing and "Restore" not in obj.State and hasattr(obj, "ImagePlane"):
                 if obj.Scale <= 0:
@@ -205,9 +234,19 @@ class ViewProviderSheet(object):
         self.Object = vobj.Object
         try:
             from pivy import coin
-            vobj.addDisplayMode(coin.SoGroup(), "Default")
+            self.scene = coin.SoSeparator()     # filled for curved sheets
+            vobj.addDisplayMode(self.scene, "Default")
         except Exception:
-            pass
+            self.scene = None
+        # opened file: the image plane's picture is restored after this
+        if "Restore" in vobj.Object.State or getattr(vobj.Object, "Support", ""):
+            refresh_later(vobj.Object)
+
+    def updateData(self, obj, prop):
+        # undo / redo of a drawing: the picture of the surface follows
+        if prop in ("SheetData", "Support") and not _storing \
+                and getattr(obj, "Support", ""):
+            refresh_later(obj)
 
     def getDisplayModes(self, vobj):
         return ["Default"]
@@ -276,6 +315,32 @@ def create_sheet(doc, fmt="A4L", dpi=150, paper="transparent", plane="XZ",
     obj.ImagePlane = img
     container(doc).addObject(obj)
     update_image(obj, data)
+    return obj
+
+
+def create_curved_sheet(doc, support, dpi=150, paper="transparent", label=None):
+    """New sheet lying on a support.CurvedSupport (inside the caller's
+    transaction). Its flat image plane, tangent to the surface where the
+    curves cross, holds the render, hidden."""
+    from . import face
+    obj = create_sheet(doc, "custom", dpi, paper, "XY", label,
+                       size=(support.width, support.height))
+    u, v = support.cross_uv
+    n = support.normal_at(u * support.width, (1.0 - v) * support.height)
+    x, y, n = face._axes(App.Vector(*[float(c) for c in n]), None)
+    obj.ImagePlane.Placement = App.Placement(App.Vector(*[float(c) for c in support.crossing]),
+                                             App.Rotation(x, y, n, "ZYX"))
+    obj.addProperty("App::PropertyBool", "ShowSurface", "Croquis",
+                    "Show the surface (tint and grid) under the drawing in the 3D view")
+    obj.ShowSurface = True
+    obj.Scale = support.scale
+    obj.ImagePlane.Visibility = False
+    obj.addProperty("App::PropertyString", "Support", "Croquis",
+                    "Curves of the surface the sheet lies on (JSON)")
+    obj.setEditorMode("Support", 2)
+    obj.Support = support.to_json()
+    obj.setEditorMode("Scale", 1)
+    refresh_display(obj)
     return obj
 
 
@@ -350,8 +415,7 @@ def put_in_notebook(obj, nb, index=None):
     else:
         pages.insert(max(0, int(index)), obj)
     nb.Group = pages + others
-    if obj.ImagePlane is not None:
-        obj.ImagePlane.Visibility = False
+    set_shown(obj, False)
 
 
 def take_out_of_notebook(obj):
@@ -359,8 +423,19 @@ def take_out_of_notebook(obj):
     shown."""
     _leave_groups(obj)
     container(obj.Document).addObject(obj)
-    if obj.ImagePlane is not None:
-        obj.ImagePlane.Visibility = True
+    set_shown(obj, True)
+
+
+def is_shown(obj):
+    target = display_object(obj)
+    return target is not None and bool(target.Visibility)
+
+
+def set_shown(obj, visible):
+    """Show or hide the sheet in the 3D view."""
+    target = display_object(obj)
+    if target is not None:
+        target.Visibility = bool(visible)
 
 
 def update_image(obj, data):
@@ -384,12 +459,55 @@ def update_image(obj, data):
         size_plane(obj, data.width, data.height)
         from . import techdraw
         techdraw.refresh_views(obj, path)       # TechDraw pages showing the sheet
+        refresh_display(obj)
     finally:
         try:
             os.remove(path)
             os.rmdir(folder)
         except OSError:
             pass
+
+
+def refresh_display(obj, picture=None):
+    """Curved sheet: draw its surface again with `picture` (a QImage; by
+    default the render held by its image plane)."""
+    if not App.GuiUp or not is_curved(obj):
+        return False
+    vobj = obj.ViewObject
+    root = getattr(getattr(vobj, "Proxy", None), "scene", None)
+    if root is None:
+        return False
+    from . import curved
+    from .qt import QtGui
+    curved.build_scene(root, support_of(obj), bool(getattr(obj, "ShowSurface", True)))
+    if picture is None and obj.ImagePlane is not None and obj.ImagePlane.ImageFile:
+        picture = QtGui.QImage(obj.ImagePlane.ImageFile)
+    if picture is not None and not picture.isNull():
+        curved.set_picture(root, picture)
+    return True
+
+
+_refresh_queue = set()
+
+
+def refresh_later(obj):
+    """refresh_display() once the current FreeCAD operation is over."""
+    from .qt import QtCore
+    key = _key(obj)
+    if key in _refresh_queue:
+        return
+    _refresh_queue.add(key)
+
+    def run():
+        _refresh_queue.discard(key)
+        doc = App.listDocuments().get(key[0])
+        target = doc.getObject(key[1]) if doc is not None else None
+        if target is not None and is_sheet(target):
+            try:
+                refresh_display(target)
+            except Exception as exc:
+                App.Console.PrintWarning("Croquis: curved sheet not drawn (%s)\n" % exc)
+    QtCore.QTimer.singleShot(0, run)
 
 
 PREVIEW_MAX_PX = 2500     # long side of the live 3D preview texture
@@ -409,6 +527,10 @@ def preview_image(obj, data):
     long_px = max(data.width, data.height) / 25.4 * data.dpi
     dpi = data.dpi if long_px <= PREVIEW_MAX_PX else data.dpi * PREVIEW_MAX_PX / long_px
     q = compositor.render_sheet(data, dpi=dpi)
+    if is_curved(obj):
+        from . import curved
+        root = getattr(obj.ViewObject.Proxy, "scene", None)
+        return root is not None and curved.set_picture(root, q)
     # Coin images start at the bottom row
     q = q.convertToFormat(QtGui.QImage.Format_RGBA8888).mirrored(False, True)
     bits = q.constBits()
@@ -470,7 +592,8 @@ def write(obj, data):
         _storing = False
     adopt_manual_scale(obj)
     scale = getattr(data, "plane_scale", None)
-    if scale is not None and scale != getattr(data, "plane_scale_read", None) and scale > 0:
+    if scale is not None and scale != getattr(data, "plane_scale_read", None) and scale > 0 \
+            and not is_curved(obj):     # a curved sheet has the size of its curves
         _storing = True
         try:
             obj.Scale = scale           # set on the board (scale tool) or the API

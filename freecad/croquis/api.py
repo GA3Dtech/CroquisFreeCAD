@@ -75,7 +75,7 @@ from .errors import (
 )
 from .i18n import tr
 
-API_VERSION = "1.12.0"
+API_VERSION = "1.13.0"
 
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _COLOR_ALPHA = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
@@ -185,6 +185,7 @@ def _sheet_info(obj):
         "dpi": data.dpi,
         "paper": data.paper,
         "plane": sheet_mod.plane_of(obj),
+        "curved": sheet_mod.is_curved(obj),
         "image_plane": obj.ImagePlane.Name if obj.ImagePlane is not None else None,
         "strokes": len(data.strokes),
         "images": len(data.images()),
@@ -452,6 +453,202 @@ def create_sheet_on_face(obj, face, point=None, up=None, dpi=150, label=None, do
     o = _transaction(d, tr("New sketch sheet"), run)
     d.recompute()
     return _sheet_info(o)
+
+
+def _vec(value, name):
+    try:
+        x, y, z = [_num(c, name) for c in value]
+    except (TypeError, ValueError):
+        raise InvalidArgumentError("%s must be [x, y, z], got %r" % (name, value))
+    return x, y, z
+
+
+def _flat_only(obj):
+    from . import sheet as sheet_mod
+    if sheet_mod.is_curved(obj):
+        raise InvalidArgumentError(tr("Not available on a curved sheet."))
+
+
+def create_sheet_from_line(start, end, direction, depth_mm=None, dpi=150,
+                           paper="transparent", label=None, doc=None):
+    """New flat sheet standing on a line: its plane holds the line from
+    `start` to `end` ([x, y, z], global mm) and `direction` ([x, y, z], the
+    viewing direction when the line is drawn on the screen), so it is
+    perpendicular to the screen. The line's slant along the direction is
+    ignored. depth_mm: size along the direction (default: A4 proportions).
+    At the real size in space. Returns the metadata."""
+    from . import sheet as sheet_mod
+    from . import support
+    d = _doc(doc)
+    _check_sheet_args(dpi, paper, "XY")
+    if depth_mm is not None:
+        depth_mm = _num(depth_mm, "depth_mm", 1e-3, 1e9)
+    try:
+        centre, x, y, w, h = support.frame_from_line(
+            _vec(start, "start"), _vec(end, "end"), _vec(direction, "direction"), depth_mm)
+    except support.SupportError as exc:
+        raise InvalidArgumentError(str(exc))
+    scale = max(w, h) / support.LONG_SIDE
+    size = (max(support.MIN_SIDE, round(w / scale, 2)), max(support.MIN_SIDE, round(h / scale, 2)))
+    vx, vy, base = [App.Vector(*[float(c) for c in v]) for v in (x, y, centre)]
+    _ensure_qt()
+
+    def run():
+        obj = sheet_mod.create_sheet(d, "custom", dpi, paper, "XY", label, size=size)
+        obj.ImagePlane.Placement = App.Placement(
+            base, App.Rotation(vx, vy, vx.cross(vy), "ZYX"))
+        obj.Scale = scale
+        return obj
+    obj = _transaction(d, tr("New sketch sheet"), run)
+    d.recompute()
+    return _sheet_info(obj)
+
+
+def _curve(ref, name, d):
+    """(points, plane normal or None) of a curve given to the API."""
+    from . import curved
+    from . import sheet as sheet_mod
+    if isinstance(ref, (list, tuple)) and len(ref) == 2 and not isinstance(ref[0], (list, tuple)) \
+            and isinstance(ref[1], str):
+        ref = {"object": ref[0], "sub": ref[1]}
+    if isinstance(ref, (list, tuple)):
+        return curved.smooth_curve([_vec(p, name) for p in ref]), None
+    if isinstance(ref, dict) and "sheet" in ref:
+        obj = _sheet(ref["sheet"], d)
+        strokes = sheet_mod.sheet_data(obj).strokes
+        index = ref.get("stroke", -1)
+        usable = [i for i, s in enumerate(strokes) if s.kind in ("vector", "raster")]
+        if isinstance(index, bool) or not isinstance(index, int) or not usable \
+                or (index != -1 and index not in usable):
+            raise InvalidArgumentError("%s: no stroke %r on %s" % (name, index, obj.Label))
+        lie = sheet_mod.support_of(obj)
+        edges = curved.stroke_edges(strokes[usable[-1] if index == -1 else index], lie)
+        if not edges:
+            raise InvalidArgumentError("%s: the stroke has no length" % name)
+        import Part
+        pts, normal = curved.shape_curve(Part.Compound(edges))
+        if not lie.curved:
+            normal = tuple(float(c) for c in lie.normal)
+        return pts, normal
+    sub = None
+    if isinstance(ref, dict):
+        ref, sub = ref.get("object"), ref.get("sub")
+    obj = d.getObject(ref) if isinstance(ref, str) else ref
+    if obj is None or not hasattr(obj, "Name"):
+        raise InvalidArgumentError("%s: no curve %r" % (name, ref))
+    if sheet_mod.is_sheet(obj):
+        return _curve({"sheet": obj}, name, d)
+    import Part
+    try:
+        shape = Part.getShape(obj, sub or "", needSubElement=bool(sub))
+    except Exception as exc:
+        raise InvalidArgumentError("%s: %s" % (name, exc))
+    return curved.shape_curve(shape)
+
+
+def create_curved_sheet(curve_a, curve_b=None, depth_mm=None, direction=None, dpi=150,
+                        paper="transparent", label=None, doc=None):
+    """New sheet lying on a curved surface: curve_b slides along curve_a
+    (they must cross, or nearly: curve_b is then moved onto curve_a).
+    Without curve_b, curve_a is extruded on both sides along `direction`
+    ([x, y, z]; default: across the plane of the curve) over depth_mm
+    (default: 70 % of its length). A curve is a list of points [[x, y, z],
+    ...] it goes through (global mm), {"object": name, "sub": "Edge1"} (or
+    an object made of one curve), or {"sheet": name, "stroke": index} (the
+    last stroke by default). The curves are read once. The drawing is not
+    stretched along the curves. Returns the metadata ("curved": true)."""
+    from . import sheet as sheet_mod
+    from . import support
+    from .curved import smooth_curve
+    d = _doc(doc)
+    _check_sheet_args(dpi, paper, "XY")
+    try:
+        a, normal = _curve(curve_a, "curve_a", d)
+        if curve_b is not None:
+            b = _curve(curve_b, "curve_b", d)[0]
+        else:
+            axis = _vec(direction, "direction") if direction is not None else normal
+            if axis is None:
+                raise InvalidArgumentError("a straight or 3D curve needs a direction")
+            pts, length = support.resample(a)
+            depth = 0.7 * length if depth_mm is None else _num(depth_mm, "depth_mm", 1e-3, 1e9)
+            v = App.Vector(*axis)
+            if v.Length < 1e-9:
+                raise InvalidArgumentError("direction must not be null")
+            v.normalize()
+            mid = App.Vector(*[float(c) for c in pts[len(pts) // 2]])
+            b = smooth_curve([tuple(mid - v * (depth / 2.0)), tuple(mid + v * (depth / 2.0))])
+        surface = support.CurvedSupport(*support.oriented_curves(a, b))
+    except support.SupportError as exc:
+        raise InvalidArgumentError(str(exc))
+    _ensure_qt()
+    obj = _transaction(d, tr("New curved sheet"),
+                       lambda: sheet_mod.create_curved_sheet(d, surface, dpi, paper, label))
+    d.recompute()
+    return _sheet_info(obj)
+
+
+def strokes_to_curves(sheet, strokes=None, label=None, doc=None):
+    """Turn strokes of a sheet, flat or curved, into real 3D curves (a
+    Part::Feature with their centre lines), to model with them. strokes:
+    indices (default: every line, spline, arrow and vector shape); freehand
+    strokes given by index are smoothed. Returns {"object", "strokes",
+    "edges"}."""
+    import Part
+
+    from . import curved
+    from . import sheet as sheet_mod
+    obj = _sheet(sheet, doc)
+    all_strokes = sheet_mod.sheet_data(obj).strokes
+    if strokes is None:
+        indices = [i for i, s in enumerate(all_strokes) if s.kind == "vector"]
+        if not indices:
+            raise InvalidArgumentError(tr("The sheet has no line, spline, arrow or shape "
+                                          "to turn into curves."))
+    else:
+        indices = [strokes] if isinstance(strokes, int) else list(strokes)
+        for i in indices:
+            if isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < len(all_strokes) \
+                    or all_strokes[i].kind not in ("vector", "raster"):
+                raise InvalidArgumentError("no curve to make from stroke %r" % (i,))
+    lie = sheet_mod.support_of(obj)
+    wires = []
+    for i in indices:
+        edges = curved.stroke_edges(all_strokes[i], lie)
+        if edges:
+            try:
+                wires.append(Part.Wire(edges))
+            except Exception:           # tiny gaps: keep the edges apart
+                wires += edges
+    if not wires:
+        raise InvalidArgumentError("the strokes have no length")
+
+    def run():
+        o = obj.Document.addObject("Part::Feature", obj.Name + "_Curves")
+        o.Label = label or tr("Curves of {name}").format(name=obj.Label)
+        o.Shape = Part.Compound(wires)
+        return o
+    o = _transaction(obj.Document, tr("Strokes to 3D curves"), run)
+    return {"object": o.Name, "strokes": indices, "edges": len(o.Shape.Edges)}
+
+
+def sheet_to_surface(sheet, label=None, doc=None):
+    """The surface of a curved sheet as a real face (a Part::Feature with a
+    B-spline surface), to model with it. Returns {"object", "area_mm2"}."""
+    from . import curved
+    from . import sheet as sheet_mod
+    obj = _sheet(sheet, doc)
+    if not sheet_mod.is_curved(obj):
+        raise InvalidArgumentError(tr("The sheet is flat."))
+    shape = curved.surface_shape(sheet_mod.support_of(obj))
+
+    def run():
+        o = obj.Document.addObject("Part::Feature", obj.Name + "_Surface")
+        o.Label = label or tr("Surface of {name}").format(name=obj.Label)
+        o.Shape = shape
+        return o
+    o = _transaction(obj.Document, tr("Sheet to surface"), run)
+    return {"object": o.Name, "area_mm2": float(o.Shape.Area)}
 
 
 def get_sheet(sheet, doc=None):
@@ -1187,6 +1384,7 @@ def capture_underlay(sheet, mode="plane", style="edges", opacity=0.4, hide_sheet
                                    % (", ".join(capture.UNDERLAY_STYLES), style))
     opacity = _num(opacity, "opacity", 0.0, 1.0)
     obj = _sheet(sheet, doc)
+    _flat_only(obj)
     _ensure_qt()
     img, settings = capture.capture_plane(obj, sheet_mod.sheet_data(obj), style,
                                           bool(hide_sheets))
@@ -1221,7 +1419,7 @@ def sheets_visible(doc=None):
     None when mixed or when the document has no sheet. Notebook pages do
     not count (they stay off the 3D view)."""
     from . import sheet as sheet_mod
-    planes = [o.ImagePlane for o in _doc(doc).Objects
+    planes = [sheet_mod.display_object(o) for o in _doc(doc).Objects
               if sheet_mod.is_sheet(o) and o.ImagePlane is not None
               and sheet_mod.notebook_of(o) is None]
     if not planes:
@@ -1244,8 +1442,8 @@ def set_sheets_visible(doc=None, visible=None):
     for o in d.Objects:
         if sheet_mod.is_sheet(o) and o.ImagePlane is not None \
                 and sheet_mod.notebook_of(o) is None \
-                and bool(o.ImagePlane.Visibility) != visible:
-            o.ImagePlane.Visibility = visible
+                and sheet_mod.is_shown(o) != visible:
+            sheet_mod.set_shown(o, visible)
             n += 1
     return n
 
@@ -1258,6 +1456,7 @@ def resize_sheet(sheet, left=0.0, right=0.0, top=0.0, bottom=0.0, doc=None):
     Returns the metadata."""
     from . import sheet as sheet_mod
     obj = _sheet(sheet, doc)
+    _flat_only(obj)
     lf, rt = _num(left, "left"), _num(right, "right")
     tp, bt = _num(top, "top"), _num(bottom, "bottom")
     data0 = sheet_mod.sheet_data(obj)
@@ -1308,6 +1507,7 @@ def set_scale(sheet, scale=None, segment=None, length_mm=None, doc=None):
             raise InvalidArgumentError("the segment has no length")
         scale = _num(length_mm, "length_mm", 1e-6, 1e9) / seg
     scale = _num(scale, "scale", 1e-6, 1e6)
+    _flat_only(_sheet(sheet, doc))
 
     def change(data):
         data.plane_scale = scale
@@ -1672,7 +1872,8 @@ PUBLIC = ["list_sheets", "create_sheet", "get_sheet", "regenerate", "set_paper",
           "new_sheet_from_image", "list_images", "update_image_element",
           "delete_image_element", "capture_3d_view", "restore_image_view", "capture_underlay",
           "refresh_underlay", "clear_underlay", "set_scale", "resize_sheet", "sheets_visible",
-          "set_sheets_visible", "create_sheet_on_face", "add_text", "list_texts",
+          "set_sheets_visible", "create_sheet_on_face", "create_sheet_from_line",
+          "create_curved_sheet", "strokes_to_curves", "sheet_to_surface", "add_text", "list_texts",
           "edit_text", "delete_text", "fill_area", "set_background", "render_png",
           "export_png", "export_pdf", "add_table", "list_tables", "update_table",
           "delete_table", "refresh_tables", "list_notebooks", "create_notebook", "get_notebook",

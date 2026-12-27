@@ -82,9 +82,10 @@ def restore_camera(view, camera):
 
 
 def sheet_planes(doc):
-    """Image planes of the Croquis sheets of a document."""
+    """What shows the Croquis sheets of a document in the 3D view: their
+    image planes, or the sheets themselves when they are curved."""
     from . import sheet
-    return [o.ImagePlane for o in doc.Objects
+    return [sheet.display_object(o) for o in doc.Objects
             if sheet.is_sheet(o) and o.ImagePlane is not None]
 
 
@@ -254,6 +255,10 @@ def capture_plane(obj, data, style="edges", hide_sheets=True, max_px=3000):
     require_gui()
     if style not in UNDERLAY_STYLES:
         raise ValueError("style must be one of %s" % ", ".join(UNDERLAY_STYLES))
+    from . import sheet as sheet_mod
+    if sheet_mod.is_curved(obj):
+        from .i18n import tr
+        raise ValueError(tr("Not available on a curved sheet."))
     doc = obj.Document
     view = view_3d(doc)
     w_px, h_px = data.pixel_size()
