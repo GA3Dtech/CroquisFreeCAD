@@ -271,6 +271,14 @@ Ces commandes sont expérimentales : la préférence `DrawInSpace` (désactivée
 défaut) les affiche. La teinte et la grille se masquent depuis l'arbre
 (`ShowSurface`) et reviennent pendant le dessin dans la vue 3D.
 
+**v0.6 : grille 3D et passage au modèle** (fait)
+
+Grille boîte ou cylindre affichée seulement pendant le choix du plan d'une
+nouvelle feuille (`grid.py`, `view3d.GridPicker`), jamais dans le document. On
+ne voit que ses parois du fond : une ligne désigne le plan qui y passe, une
+case le plan parallèle à la paroi, un cercle un cylindre. Corps PartDesign et
+esquisse dans le plan d'une feuille depuis une seconde barre d'outils.
+
 **Au-delà**
 - Export SVG.
 - Pointe biseautée sensible à l'inclinaison, palettes personnalisées.

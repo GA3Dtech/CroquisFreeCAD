@@ -24,7 +24,8 @@ by a linked `Image::ImagePlane`. Read `README.md` first; the full design
 | `freecad/croquis/images.py` | Pictures: reading (EXIF orientation), reduction to the useful resolution, clipboard / drop data |
 | `freecad/croquis/support.py` | Where a sheet lies: `FlatSupport` / `CurvedSupport` (two curves), sheet point <-> 3D point, ray hits — pure numpy |
 | `freecad/croquis/curved.py` | Curved sheets: Coin scene (textured surface), curves read from the document, strokes / surface to Part shapes |
-| `freecad/croquis/view3d.py` | Pen and mouse in the 3D view: `LinePicker`, `Draw3D` (feeds the open board) |
+| `freecad/croquis/grid.py` | 3D grid a sheet is placed with (box, cylinder): lines of the far walls, surface picked by a ray — pure numpy |
+| `freecad/croquis/view3d.py` | Pen and mouse in the 3D view: `LinePicker`, `GridPicker`, `Draw3D` (feeds the open board) |
 | `freecad/croquis/techdraw.py` | Sheets on TechDraw pages: plain `DrawViewImage` with the render in `ImageIncluded`, refreshed on every sheet write |
 | `freecad/croquis/screen.py` | Screen capture of a region (desktop, or FreeCAD's window on Wayland) with a frozen-screen picker |
 | `freecad/croquis/tables.py` | Spreadsheet ranges read into table elements (values, styles, sizes); `render/table.py` draws them |

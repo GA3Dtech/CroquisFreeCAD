@@ -61,6 +61,8 @@ Version 0.5.0 (0.6 in development: curved sheets, drawing in the 3D view).
 | Colour palettes (cool, warm and neutral greys, accents), transparent colours | done |
 | Camera-aligned guide for an existing sheet | next |
 | Sheet from a line: draw a line in the 3D view, get a sheet standing on it, perpendicular to the screen | experimental (0.6) |
+| Sheet on a 3D grid (box or cylinder) shown while placing it | done (0.6) |
+| Body and Sketcher sketch from the Croquis toolbar, in the plane of a sheet | done (0.6) |
 | Curved sheets: a curve sliding along another, or extruded | experimental (0.6) |
 | Drawing directly in the 3D view, on flat and curved sheets | experimental (0.6) |
 | Strokes turned into real 3D curves, curved sheets into surfaces | experimental (0.6) |
@@ -119,6 +121,7 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **New notebook page** | Adds a page (A4 portrait, white) to the selected notebook, else to the document's first one, else to a new notebook, and opens the board. |
 | **Screen capture** | Freezes the screen; drag a rectangle over anything (a TechDraw view, a web page, a PDF, another application; `Esc` or right click cancels). The picture goes onto the open board at its size on screen, else onto a new notebook page shaped like it. Where the system refuses a full screen capture (Wayland), FreeCAD's own window is offered. |
 | **Sketch on a face** | Click a face of the model (or select it first): a transparent sheet is laid on it, framed on the face, facing out, up as seen on screen, with a shaded 3D guide of the face under the strokes, and the board opens. Ideal to annotate a part; on a curved face the sheet takes the tangent plane at the click. |
+| **Sheet on the 3D grid** | Shows a grid (box or cylinder) around the model, only until you click: a line gives the plane through it, a cell the plane along that wall, a circle the cylinder of that radius. The new sheet covers that surface. |
 | **Sheet from a line** | (Experimental, see [Drawing in space](#drawing-in-space-experimental).) Drag a line in the 3D view (`Shift`: 15° steps): a flat sheet stands on it, perpendicular to the screen, at the depth of the model under the line. The view turns to it and the board opens. |
 | **Curved sheet** | (Experimental.) Select two crossing curves (edges, or sheets: their last stroke is used): one slides along the other and makes the surface of a new sheet. With one curve, it is extruded on both sides. Then draw on it in the 3D view. |
 | **Draw in the 3D view** | (Experimental.) Draw on the selected sheet, flat or curved, without leaving the 3D view (`Esc`: finish). |
@@ -131,6 +134,7 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **Send to TechDraw** | Puts the selected sheet or page on the selected TechDraw page, else on a new A4 page, fitted on it, and opens the page. The view follows the sheet each time it is written. |
 | **Show / hide the sketches** | Shows or hides every sketch sheet of the document at once (`C`, `V`); notebook pages stay hidden. |
 | **Curved sheet to surface** | (Experimental. Menu and tree context menu.) Turns the surface of a curved sheet into a real face. |
+| **New Body** / **New sketch on the selection** | (Second toolbar.) PartDesign's own *New Body*, and a Sketcher sketch on the selected face or plane, or in the plane of the selected Croquis sheet, to trace the drawing with constraints. |
 | **Move to notebook** / **Show in 3D** | (Menu and tree context menu.) Makes the selected sheets pages of the notebook, off the 3D view, or takes pages out of it, back in the scene. |
 
 ![New sheet dialog](docs/images/05_new_sheet_dialog_qml.png)
@@ -147,6 +151,18 @@ a sheet of it, give it its real size with the Scale tool (`K`), then place
 it in 3D with *Transform*.
 
 ![Sheet from the clipboard, scaled and placed in 3D](docs/media/g08_sheet_from_clipboard_scale.gif)
+
+### Sheet on the 3D grid
+
+![Picking a plane of the box grid, and a cylinder](docs/images/31_sheet_on_grid.png)
+
+No offsets from the origin to type: hover the grid, the surface lights up
+with its position, click. `Up` / `Down` or `Shift` + wheel step through the
+parallel planes, the camera turns as usual. The bar at the top sets the shape
+(box, cylinder along X, Y or Z), the step and the size, both automatic by
+default; the lines sit on round coordinates, the orange ones pass through the
+origin. With a round face selected first, the cylinder takes its axis and
+radius.
 
 ### Drawing in space (experimental)
 
@@ -325,7 +341,7 @@ Live update can be turned off in *Edit > Preferences > Croquis*.
 *Edit > Preferences > Croquis* sets the language (same as FreeCAD, or
 forced), QML or classic widget panels, the defaults of new sheets, live 3D
 update, the guide of *Sketch on a face*, whether FreeCAD hides during a
-*Screen capture*, the experimental *Drawing in space* commands, and the
+*Screen capture*, the 3D grid, the experimental *Drawing in space* commands, and the
 pen input (pressure curve, pressure from mouse
 speed, smoothing).
 

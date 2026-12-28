@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- *Sheet on the 3D grid*: a box or cylinder grid around the model, there only
+  while placing a sheet; click the plane or the cylinder. Shape, step and size
+  in its bar and in the preferences.
+- Second toolbar: *New Body* (PartDesign's) and *New sketch on the selection*,
+  which also puts a Sketcher sketch in the plane of a Croquis sheet.
+- API 1.14.0: `create_sheet_on_plane`, `create_sheet_on_cylinder`,
+  `create_sketch_on_sheet`.
 - *Sheet from a line*: drag a line in the 3D view, a flat sheet stands on
   it, perpendicular to the screen, at the depth of the model.
 - *Curved sheet*: a sheet lying on the surface of a curve sliding along

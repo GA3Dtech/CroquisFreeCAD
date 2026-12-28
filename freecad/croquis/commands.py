@@ -43,7 +43,8 @@ class _Command(object):
         self._in_space = in_space
 
     def GetResources(self):
-        res = {"Pixmap": icon(self._icon),
+        # (no extension: an icon of FreeCAD)
+        res = {"Pixmap": icon(self._icon) if "." in self._icon else self._icon,
                "MenuText": self._menu_text,
                "ToolTip": self._tooltip}
         if self._accel:
@@ -495,6 +496,78 @@ def sheet_on_face():
 #  Sheet from a line, curved sheet, drawing in the 3D view
 # ----------------------------------------------------------------------
 _line_picker = [None]
+_grid_picker = [None]
+
+
+def stop_picking():
+    """End whatever waits for a click or a line in the 3D view."""
+    for holder in (_line_picker, _grid_picker):
+        if holder[0] is not None:
+            holder[0].stop()
+    _picker.stop()
+
+
+def _picked_cylinder():
+    """(point, axis, radius) of a round face in the selection, or None."""
+    import Part
+
+    from . import face
+    for obj, name, _pt in _picked_faces():
+        try:
+            surf = face.face_shape(obj, name).Surface
+        except face.FaceError:
+            continue
+        if isinstance(surf, Part.Cylinder):
+            return tuple(surf.Center), tuple(surf.Axis), float(surf.Radius)
+    return None
+
+
+def sheet_on_grid():
+    """A 3D grid shows around the model until one of its planes or
+    cylinders is clicked: the sheet is laid there. Again: cancel."""
+    from . import view3d
+    if _grid_picker[0] is not None:
+        _grid_picker[0].stop()
+        return
+    stop_picking()
+    if view3d.current() is not None:
+        view3d.current().stop()
+    doc = App.ActiveDocument
+    face = _picked_cylinder()
+
+    def closed():
+        _grid_picker[0] = None
+
+    view = view3d.capture.view_3d(doc)
+    view3d.show_view(view)
+    if view3d.model_box(doc) is None:           # empty document: frame the grid
+        view3d.frame_grid(view)
+    _grid_picker[0] = view3d.GridPicker(
+        doc, lambda choice, eye: sheet_on_choice(doc, choice, eye), closed, face)
+    view.graphicsView().setFocus()
+
+
+def sheet_on_choice(doc, choice, eye):
+    """New sheet on a surface of the 3D grid (grid.Choice)."""
+    from . import api, prefs, sheet, view3d
+    dpi = int(prefs.get("SheetDpi"))
+
+    def floats(v):
+        return [float(c) for c in v]
+    if not choice.curved:
+        centre, normal, up, w, h = choice.frame(eye)
+        res = api.create_sheet_on_plane(floats(centre), floats(normal), floats(up), w, h,
+                                        dpi=dpi, doc=doc)
+        return _open_in_space(doc.getObject(res["name"]))
+    g = choice.grid
+    res = api.create_sheet_on_cylinder(
+        floats(g.centre), floats(g.axis), choice.value, g.heights[-1] - g.heights[0],
+        toward=[float(a - b) for a, b in zip(eye, g.centre)], dpi=dpi, doc=doc)
+    obj = doc.getObject(res["name"])
+    Gui.Selection.clearSelection()
+    if _space_enabled():
+        return view3d.draw(obj)
+    return sheet.open_board(obj)
 
 
 def sheet_from_line():
@@ -509,16 +582,23 @@ def sheet_from_line():
     def closed():
         _line_picker[0] = None
 
+    stop_picking()
     view3d.show_view(view3d.capture.view_3d(doc))
     _line_picker[0] = view3d.LinePicker(
         doc, lambda p, q, d: sheet_on_line(doc, p, q, d), closed)
 
 
 def sheet_on_line(doc, start, end, direction):
-    from . import api, prefs, sheet, view3d
+    from . import api, prefs
     res = api.create_sheet_from_line(list(start), list(end), list(direction),
                                      dpi=int(prefs.get("SheetDpi")), doc=doc)
-    obj = doc.getObject(res["name"])
+    return _open_in_space(doc.getObject(res["name"]))
+
+
+def _open_in_space(obj):
+    """A flat sheet just placed: 3D guide of the preferences, view turned to
+    it, board open."""
+    from . import api, prefs, sheet, view3d
     background = prefs.get("SheetBackground")
     if background.startswith("guide_"):         # the model under the strokes
         try:
@@ -621,6 +701,29 @@ def _drawable_sheet():
 def _can_draw_in_3d():
     from . import view3d
     return view3d.current() is not None or _drawable_sheet() is not None
+
+
+def sketch_on_selection():
+    """Sketcher sketch: in the plane of the selected Croquis sheet, in the
+    active body when there is one; for anything else (face, plane, nothing)
+    PartDesign's own command."""
+    from . import api
+    objs = selected_sheets()
+    if len(objs) != 1:
+        Gui.runCommand("PartDesign_NewSketch")
+        return
+    doc = objs[0].Document
+    gdoc = Gui.getDocument(doc.Name)
+    from . import capture
+    body = capture.view_3d(doc).getActiveObject("pdbody")
+    if body is not None and body.Document != doc:
+        body = None
+    res = api.create_sketch_on_sheet(objs[0], body=body)
+    Gui.Selection.clearSelection()
+    if body is not None:
+        gdoc.setEdit(body, 0, res["object"] + ".")
+    else:
+        gdoc.setEdit(res["object"])
 
 
 def strokes_to_curves():
@@ -730,6 +833,9 @@ TOOLBAR = []
 MENU = []
 CONTEXT = []
 
+# From the sketch to the model: second toolbar, end of the menu
+MODELLING = ["PartDesign_Body", "Croquis_SketchOnSelection"]
+
 # Experimental: offered when the preference DrawInSpace is on
 IN_SPACE = ("Croquis_SheetFromLine", "Croquis_CurvedSheet", "Croquis_Draw3D",
             "Croquis_StrokesToCurves", "Croquis_SheetToSurface")
@@ -747,7 +853,13 @@ def offered(names):
 
 def fill_workbench(wb):
     wb.appendToolbar("Croquis", offered(TOOLBAR))
-    wb.appendMenu("Croquis", offered(MENU))
+    if MODELLING[0] not in Gui.listCommands():
+        try:
+            import PartDesignGui  # noqa: F401  (registers its commands)
+        except ImportError:
+            pass
+    wb.appendToolbar("Croquis Part Design", MODELLING)
+    wb.appendMenu("Croquis", offered(MENU) + ["Separator"] + MODELLING)
 
 
 def refresh_workbench():
@@ -765,6 +877,7 @@ def refresh_workbench():
         ready = False
     if ready:
         wb.removeToolbar("Croquis")
+        wb.removeToolbar("Croquis Part Design")
         wb.removeMenu("Croquis")
         fill_workbench(wb)
         if Gui.activeWorkbench().name() == "CroquisWorkbench":
@@ -864,6 +977,15 @@ def register():
             tr("Turn the surface of the selected curved sheet into a real face"),
             needs=_curved_selected, in_space=True)),
     ]
+    cmds.append(("Croquis_SheetOnGrid", _Command(
+        sheet_on_grid, "SheetOnGrid.svg", tr("Sheet on the 3D grid"),
+        tr("Show a 3D grid (box or cylinder) around the model and click the plane or the "
+           "cylinder the new sheet lies on; the grid then disappears (again, or Esc: "
+           "cancel)"))))
+    Gui.addCommand("Croquis_SketchOnSelection", _Command(
+        sketch_on_selection, "Sketcher_NewSketch", tr("New sketch on the selection"),
+        tr("Sketcher sketch on the selected face or plane, or in the plane of the selected "
+           "Croquis sheet, to trace the drawing")))
     for name, cmd in cmds:
         Gui.addCommand(name, cmd)
     TOOLBAR[:] = [name for name, _c in cmds]
@@ -874,7 +996,8 @@ def register():
     for name, after in (("Croquis_NewNotebookPage", "Croquis_NewSheetFromClipboard"),
                         ("Croquis_ScreenCapture", "Croquis_NewNotebookPage"),
                         ("Croquis_SendToTechDraw", "Croquis_ExportPng"),
-                        ("Croquis_SheetFromLine", "Croquis_SheetOnFace"),
+                        ("Croquis_SheetOnGrid", "Croquis_SheetOnFace"),
+                        ("Croquis_SheetFromLine", "Croquis_SheetOnGrid"),
                         ("Croquis_CurvedSheet", "Croquis_SheetFromLine"),
                         ("Croquis_Draw3D", "Croquis_CurvedSheet"),
                         ("Croquis_StrokesToCurves", "Croquis_Draw3D")):
@@ -885,4 +1008,5 @@ def register():
                   "Croquis_ExportPng",
                   "Croquis_ExportPdf", "Croquis_SendToTechDraw", "Croquis_MoveToNotebook",
                   "Croquis_ShowIn3D", "Croquis_Draw3D", "Croquis_CurvedSheet",
-                  "Croquis_StrokesToCurves", "Croquis_SheetToSurface"]
+                  "Croquis_StrokesToCurves", "Croquis_SheetToSurface",
+                  "Croquis_SketchOnSelection"]

@@ -75,7 +75,7 @@ from .errors import (
 )
 from .i18n import tr
 
-API_VERSION = "1.13.0"
+API_VERSION = "1.14.0"
 
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _COLOR_ALPHA = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
@@ -503,6 +503,106 @@ def create_sheet_from_line(start, end, direction, depth_mm=None, dpi=150,
     obj = _transaction(d, tr("New sketch sheet"), run)
     d.recompute()
     return _sheet_info(obj)
+
+
+def create_sheet_on_plane(origin, normal, up=None, width_mm=297.0, height_mm=210.0, dpi=150,
+                          paper="transparent", label=None, doc=None):
+    """New flat sheet on a plane given in space: centred on origin, facing
+    normal, up ([x, y, z], default global Z) reading as up on it. width_mm
+    and height_mm: its real size in space (the sheet's own long side is
+    297 mm, its scale does the rest). Returns the metadata."""
+    from . import face as face_mod
+    from . import sheet as sheet_mod
+    from . import support
+    d = _doc(doc)
+    _check_sheet_args(dpi, paper, "XY")
+    w, h = _num(width_mm, "width_mm", 1e-3, 1e9), _num(height_mm, "height_mm", 1e-3, 1e9)
+    base, n = App.Vector(*_vec(origin, "origin")), App.Vector(*_vec(normal, "normal"))
+    if n.Length < 1e-9:
+        raise InvalidArgumentError("normal must not be null")
+    n.normalize()
+    x, y, n = face_mod._axes(n, None if up is None else App.Vector(*_vec(up, "up")))
+    scale = max(w, h) / support.LONG_SIDE
+    size = (max(support.MIN_SIDE, round(w / scale, 2)), max(support.MIN_SIDE, round(h / scale, 2)))
+    _ensure_qt()
+
+    def run():
+        obj = sheet_mod.create_sheet(d, "custom", dpi, paper, "XY", label, size=size)
+        obj.ImagePlane.Placement = App.Placement(base, App.Rotation(x, y, n, "ZYX"))
+        obj.Scale = scale
+        return obj
+    obj = _transaction(d, tr("New sketch sheet"), run)
+    d.recompute()
+    return _sheet_info(obj)
+
+
+def create_sheet_on_cylinder(centre, axis, radius_mm, height_mm, toward=(1.0, -1.0, 1.0),
+                             dpi=150, paper="transparent", label=None, doc=None):
+    """New curved sheet all around a cylinder: centre [x, y, z] in the
+    middle of its axis, read from outside. toward: [x, y, z] direction the
+    middle of the sheet looks to (the edges meet on the other side).
+    Returns the metadata ("curved": true)."""
+    import math
+
+    from . import sheet as sheet_mod
+    from . import support
+    d = _doc(doc)
+    _check_sheet_args(dpi, paper, "XY")
+    r, h = _num(radius_mm, "radius_mm", 1e-3, 1e9), _num(height_mm, "height_mm", 1e-3, 1e9)
+    c, z = App.Vector(*_vec(centre, "centre")), App.Vector(*_vec(axis, "axis"))
+    if z.Length < 1e-9:
+        raise InvalidArgumentError("axis must not be null")
+    z.normalize()
+    out = App.Vector(*_vec(toward, "toward"))
+    out = out - z * out.dot(z)
+    if out.Length < 1e-6:                   # seen along the axis: any side
+        out = App.Vector(0, -1, 0) if abs(z.y) < 0.9 else App.Vector(0, 0, 1)
+        out = out - z * out.dot(z)
+    out.normalize()
+    side = z.cross(out)
+    ring = [tuple(c + out * (r * math.cos(t)) + side * (r * math.sin(t)))
+            for t in (math.pi * (i / 128.0 - 1.0) for i in range(257))]
+    front = c + out * r
+    try:
+        surface = support.CurvedSupport(*support.oriented_curves(
+            ring, [tuple(front - z * (h / 2.0)), tuple(front + z * (h / 2.0))], tuple(out)))
+    except support.SupportError as exc:
+        raise InvalidArgumentError(str(exc))
+    _ensure_qt()
+    obj = _transaction(d, tr("New curved sheet"),
+                       lambda: sheet_mod.create_curved_sheet(d, surface, dpi, paper, label))
+    d.recompute()
+    return _sheet_info(obj)
+
+
+def create_sketch_on_sheet(sheet, body=None, label=None, doc=None):
+    """New empty Sketcher sketch in the plane of a flat sheet, its origin at
+    the centre of the sheet, to trace the drawing with constraints. body: a
+    PartDesign Body (or its name) that gets the sketch. The sketch is placed
+    once: it does not follow the sheet. Returns {"object", "body"}."""
+    obj = _sheet(sheet, doc)
+    _flat_only(obj)
+    if obj.ImagePlane is None:
+        raise InvalidArgumentError("the sheet has no image plane")
+    d = obj.Document
+    target = d.getObject(body) if isinstance(body, str) else body
+    if body is not None and (target is None or target.Document != d
+                             or not target.isDerivedFrom("PartDesign::Body")):
+        raise InvalidArgumentError("no body %r in the document" % (body,))
+    placement = obj.ImagePlane.getGlobalPlacement()
+
+    def run():
+        o = d.addObject("Sketcher::SketchObject", "Sketch")
+        o.Label = label or tr("Sketch on {name}").format(name=obj.Label)
+        if target is not None:
+            target.addObject(o)
+            o.Placement = target.getGlobalPlacement().inverse().multiply(placement)
+        else:
+            o.Placement = placement
+        return o
+    o = _transaction(d, tr("New sketch on a sheet"), run)
+    d.recompute()
+    return {"object": o.Name, "body": target.Name if target is not None else None}
 
 
 def _curve(ref, name, d):
@@ -1889,6 +1989,7 @@ PUBLIC = ["list_sheets", "create_sheet", "get_sheet", "regenerate", "set_paper",
           "delete_image_element", "capture_3d_view", "restore_image_view", "capture_underlay",
           "refresh_underlay", "clear_underlay", "set_scale", "resize_sheet", "sheets_visible",
           "set_sheets_visible", "create_sheet_on_face", "create_sheet_from_line",
+          "create_sheet_on_plane", "create_sheet_on_cylinder", "create_sketch_on_sheet",
           "create_curved_sheet", "strokes_to_curves", "sheet_to_surface",
           "set_surface_visible", "add_text", "list_texts",
           "edit_text", "delete_text", "fill_area", "set_background", "render_png",

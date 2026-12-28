@@ -47,6 +47,7 @@ class CroquisWorkbench(Gui.Workbench):
         # closes them, the sheets stay in the scene as image planes
         try:
             from . import sheet
+            commands.stop_picking()
             sheet.close_all_boards()
         except Exception as exc:
             App.Console.PrintError("Croquis: boards not closed (%s)\n" % exc)

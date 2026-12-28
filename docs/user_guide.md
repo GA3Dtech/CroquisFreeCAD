@@ -22,7 +22,9 @@ are given in English.
 - [A sheet from the clipboard, at scale](#a-sheet-from-the-clipboard-at-scale)
 - [Capturing the 3D view](#capturing-the-3d-view)
 - [Back in 3D](#back-in-3d)
+- [Sheet on the 3D grid](#sheet-on-the-3d-grid)
 - [Drawing in space](#drawing-in-space)
+- [From the sketch to the model](#from-the-sketch-to-the-model)
 - [Notebook](#notebook)
 - [TechDraw](#techdraw)
 - [Exports](#exports)
@@ -203,6 +205,28 @@ in the tree to reopen its board.
 
 ![Intent sketch placed in the scene, model built over it](images/01_overpaint_sketch_over_model.png)
 
+## Sheet on the 3D grid
+
+**Sheet on the 3D grid** shows a grid around the model, seen from inside:
+only its far walls, whichever way you turn. It exists only while you choose;
+it is never in the document and never in the way of a selection.
+
+![Picking a plane of the box grid, and a cylinder](images/31_sheet_on_grid.png)
+
+- On a **line**, the plane through that line lights up; on a **cell**, the
+  plane parallel to that wall. A label gives its position (`X = 40 mm`).
+- The **cylinder** has planes holding the axis (every 15°), planes across it,
+  and cylinders: hover a circle of the disc. A cylinder gives a curved sheet
+  all around, read from outside.
+- `Up` / `Down`, or `Shift` + wheel, step to the next parallel plane. In a
+  front view, that is how to choose the depth.
+- **Click** to lay the sheet: it covers that section of the grid, the view
+  turns to it and the board opens. `Esc`, or the command again, cancels.
+
+The bar at the top sets the shape, the step between the lines and the size.
+*Auto* fits the model, on round coordinates; orange lines pass through the
+origin. Select a round face before the command to centre a cylinder on it.
+
 ## Drawing in space
 
 These commands are experimental and off by default: tick *Drawing in space
@@ -245,6 +269,20 @@ Good to know:
 - Without Croquis, FreeCAD shows neither the surface nor its picture, but
   the flat render is kept in the sheet's hidden image plane, and the
   curves and faces you made are ordinary Part objects.
+
+## From the sketch to the model
+
+A second toolbar, *Croquis Part Design*, saves a change of workbench:
+
+- **New Body** is PartDesign's own command.
+- **New sketch on the selection**: with a Croquis sheet selected, a Sketcher
+  sketch opens in its plane, in the active body if there is one, with your
+  drawing under it to trace. With a face or a plane selected, or nothing, it
+  is PartDesign's own *New sketch*.
+
+The sketch is placed once: moving the sheet afterwards does not move it.
+FreeCAD opens the sketch in the Sketcher workbench, so the drawing boards are
+saved and closed.
 
 ## Notebook
 
@@ -330,6 +368,7 @@ paper is transparent).
   of *Sketch on a face*.
 - **Screen capture**: hide FreeCAD during the capture, to reach the
   applications behind it.
+- **Sheet on the 3D grid**: its shape, step and size.
 - **Experimental**: the *Drawing in space* commands, off by default.
 - **Pen input**: pressure curve, pressure simulated from mouse speed,
   stroke smoothing.

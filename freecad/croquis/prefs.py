@@ -52,6 +52,9 @@ DEFAULTS = {
     "FaceGuide": "shaded",          # Sketch on a face: none / edges / wireframe / shaded
     "ScreenCaptureHideFreeCAD": False,  # Screen capture: FreeCAD minimized during the grab
     "DrawInSpace": False,           # experimental: curved sheets, drawing in the 3D view
+    "GridShape": "box",             # Sheet on the 3D grid: box, or X / Y / Z (cylinder)
+    "GridStep": 0.0,                # mm between its lines, 0 = automatic
+    "GridSize": 0.0,                # mm, 0 = around the model
 }
 
 
@@ -177,6 +180,21 @@ class PreferencePage(object):
         f.addRow(tr("Sketch on a face, 3D guide:"), self.face_guide)
         lay.addWidget(g)
 
+        # --- 3D grid
+        from . import view3d
+        g = QtWidgets.QGroupBox(tr("Sheet on the 3D grid"))
+        f = QtWidgets.QFormLayout(g)
+        self.grid_shape = QtWidgets.QComboBox()
+        for key, label in view3d.grid_shapes():
+            self.grid_shape.addItem(label, key)
+        f.addRow(tr("Shape:"), self.grid_shape)
+        self.grid_step, self.grid_size = QtWidgets.QDoubleSpinBox(), QtWidgets.QDoubleSpinBox()
+        for spin in (self.grid_step, self.grid_size):
+            view3d.grid_spin(spin)
+        f.addRow(tr("Step:"), self.grid_step)
+        f.addRow(tr("Size:"), self.grid_size)
+        lay.addWidget(g)
+
         # --- screen capture
         g = QtWidgets.QGroupBox(tr("Screen capture"))
         f = QtWidgets.QFormLayout(g)
@@ -238,6 +256,9 @@ class PreferencePage(object):
         select_data(self.face_guide, get("FaceGuide"))
         self.hide_freecad.setChecked(get("ScreenCaptureHideFreeCAD"))
         self.space.setChecked(get("DrawInSpace"))
+        select_data(self.grid_shape, get("GridShape"))
+        self.grid_step.setValue(get("GridStep"))
+        self.grid_size.setValue(get("GridSize"))
 
     def saveSettings(self):
         put("Language", self.language.currentData())
@@ -252,6 +273,9 @@ class PreferencePage(object):
         put("LiveUpdate", self.live.isChecked())
         put("FaceGuide", self.face_guide.currentData())
         put("ScreenCaptureHideFreeCAD", self.hide_freecad.isChecked())
+        put("GridShape", self.grid_shape.currentData())
+        put("GridStep", self.grid_step.value())
+        put("GridSize", self.grid_size.value())
         if self.space.isChecked() != get("DrawInSpace"):
             put("DrawInSpace", self.space.isChecked())
             from . import commands

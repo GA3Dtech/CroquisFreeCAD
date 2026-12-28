@@ -179,3 +179,66 @@ def test_saved_and_reopened(doc, cylinder, output_dir):
         api.add_strokes(obj, [SPLINE], doc=d)
     finally:
         App.closeDocument(d.Name)
+
+
+def test_sheet_on_plane(doc):
+    s = api.create_sheet_on_plane([10, 20, 30], [0, -2, 0], width_mm=594, height_mm=100, doc=doc)
+    plane = doc.getObject(s["image_plane"])
+    lie = sheet.support_of(doc.getObject(s["name"]))
+    assert tuple(lie.normal) == pytest.approx((0, -1, 0)) and s["scale"] == pytest.approx(2)
+    assert (s["width_mm"], s["height_mm"]) == (297, 50)
+    assert tuple(plane.Placement.Base) == pytest.approx((10, 20, 30))
+    assert tuple(lie.points([(0, 0)])[0]) == pytest.approx((10 - 297, 20, 80))
+    doc.undo()
+    assert doc.getObject(s["name"]) is None
+    with pytest.raises(errors.InvalidArgumentError):
+        api.create_sheet_on_plane([0, 0, 0], [0, 0, 0], doc=doc)
+
+
+@pytest.mark.parametrize("axis,toward", [((0, 0, 1), (1, -1, 1)), ((0, 0, 1), (-1, 1, 0)),
+                                         ((1, 0, 0), (0, -1, 0)), ((1, 0, 0), (0, 0, 1)),
+                                         ((0, 1, 0), (0, 1, 0)), ((1, 1, 1), (-1, 0, 0))])
+def test_sheet_on_cylinder(doc, axis, toward):
+    s = api.create_sheet_on_cylinder([5, 6, 7], axis, 40, 100, toward=toward, dpi=72, doc=doc)
+    assert s["curved"] is True
+    lie = sheet.support_of(doc.getObject(s["name"]))
+    z = App.Vector(*axis).normalize()
+    centre = App.Vector(5, 6, 7)
+    for u in (0.02, 0.3, 0.5, 0.9):
+        x, y = u * s["width_mm"], 0.4 * s["height_mm"]
+        rel = App.Vector(*[float(c) for c in lie.points([(x, y)])[0]]) - centre
+        rel = rel - z * rel.dot(z)
+        assert rel.Length == pytest.approx(40, abs=0.05)
+        n = App.Vector(*[float(c) for c in lie.normal_at(x, y)])
+        assert n.dot(rel.normalize()) > 0.99                # read from outside
+    area = api.sheet_to_surface(s["name"], doc=doc)["area_mm2"]
+    assert area == pytest.approx(2 * math.pi * 40 * 100, rel=0.01)
+
+
+def test_sketch_on_a_sheet(doc):
+    import Sketcher  # noqa: F401
+    s = api.create_sheet_on_plane([10, 20, 30], [1, 0, 0], doc=doc)
+    alone = api.create_sketch_on_sheet(s["name"], doc=doc)
+    plane = doc.getObject(s["image_plane"])
+    assert doc.getObject(alone["object"]).Placement.isSame(plane.Placement, 1e-6)
+    doc.undo()
+    assert doc.getObject(alone["object"]) is None
+    body = doc.addObject("PartDesign::Body", "Body")
+    body.Placement = App.Placement(App.Vector(5, 5, 5), App.Rotation(App.Vector(0, 0, 1), 30))
+    doc.recompute()
+    res = api.create_sketch_on_sheet(s["name"], body="Body", doc=doc)
+    sk = doc.getObject(res["object"])
+    assert res["body"] == "Body" and sk in body.Group
+    assert sk.getGlobalPlacement().isSame(plane.Placement, 1e-6)
+    pts = [App.Vector(*p, 0) for p in ((0, 0), (20, 0), (20, 10), (0, 10))]
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        sk.addGeometry(Part.LineSegment(a, b))
+    pad = body.newObject("PartDesign::Pad", "Pad")
+    pad.Profile, pad.Length = sk, 5
+    doc.recompute()
+    assert pad.Shape.Volume == pytest.approx(1000)          # good to model with
+    with pytest.raises(errors.InvalidArgumentError):
+        api.create_sketch_on_sheet(s["name"], body="nope", doc=doc)
+    c = api.create_sheet_on_cylinder([0, 0, 0], [0, 0, 1], 10, 20, dpi=72, doc=doc)
+    with pytest.raises(errors.InvalidArgumentError):
+        api.create_sketch_on_sheet(c["name"], doc=doc)
