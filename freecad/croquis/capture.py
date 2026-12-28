@@ -179,24 +179,26 @@ UNDERLAY_STYLES = ("edges", "wireframe", "shaded")
 FAR = 100000.0      # mm: the camera sees the whole model on both sides
 
 
-def plane_camera(placement, width, height):
+def plane_camera(placement, width, height, distance=FAR):
     """Inventor text of an orthographic camera looking at an image plane
     of width x height mm (centred on its placement, facing its +Z) along
     its normal, framing exactly the sheet. With ADJUST_CAMERA, a portrait
     viewport keeps the camera height as its width: height is set so the
-    sheet fills the picture either way."""
+    sheet fills the picture either way. distance: from the plane (nearly 0:
+    only what lies behind it is seen)."""
     rot = placement.Rotation
     normal = rot.multVec(App.Vector(0, 0, 1))
-    pos = placement.Base + normal * FAR
+    pos = placement.Base + normal * distance
     axis, angle = rot.Axis, rot.Angle
     h = height if width >= height else width
     return ("#Inventor V2.1 ascii\n\nOrthographicCamera {\n"
             "  viewportMapping ADJUST_CAMERA\n"
             "  position %.9g %.9g %.9g\n"
             "  orientation %.9g %.9g %.9g %.9g\n"
-            "  nearDistance 1\n  farDistance %.9g\n  aspectRatio 1\n"
+            "  nearDistance %d\n  farDistance %.9g\n  aspectRatio 1\n"
             "  focalDistance %.9g\n  height %.9g\n}\n"
-            % (pos.x, pos.y, pos.z, axis.x, axis.y, axis.z, angle, 2 * FAR, FAR, h))
+            % (pos.x, pos.y, pos.z, axis.x, axis.y, axis.z, angle,
+               0 if distance < 1 else 1, 2 * FAR, max(distance, 1.0), h))
 
 
 class DrawStyle(object):
@@ -247,6 +249,28 @@ def grayscale(img):
         .convertToFormat(QtGui.QImage.Format_ARGB32)
 
 
+def _plane_shot(obj, data, hidden, style, background, max_px, distance=FAR):
+    """Picture of the sheet's plane seen from its normal, framed on the
+    sheet in true size; the user's camera, draw styles and visibilities
+    restored."""
+    doc = obj.Document
+    view = view_3d(doc)
+    w_px, h_px = data.pixel_size()
+    k = min(1.0, float(max_px) / max(w_px, h_px))
+    w_px, h_px = max(16, int(round(w_px * k))), max(16, int(round(h_px * k)))
+    stop_animation(view)
+    user = view.getCamera()
+    try:
+        with HiddenObjects(hidden), DrawStyle(doc, style):
+            # frame the image plane as it is in 3D: sheet size x Scale
+            k = float(getattr(obj, "Scale", 1.0) or 1.0)
+            view.setCamera(plane_camera(obj.ImagePlane.Placement, data.width * k,
+                                        data.height * k, distance))
+            return grab(view, w_px, h_px, background)
+    finally:
+        view.setCamera(user)
+
+
 def capture_plane(obj, data, style="edges", hide_sheets=True, max_px=3000):
     """(QImage, settings) of the sheet's plane seen from its normal, framed
     on the sheet in true size, with the sheet's proportions; the sheet's
@@ -259,26 +283,28 @@ def capture_plane(obj, data, style="edges", hide_sheets=True, max_px=3000):
     if sheet_mod.is_curved(obj):
         from .i18n import tr
         raise ValueError(tr("Not available on a curved sheet."))
-    doc = obj.Document
-    view = view_3d(doc)
-    w_px, h_px = data.pixel_size()
-    k = min(1.0, float(max_px) / max(w_px, h_px))
-    w_px, h_px = max(16, int(round(w_px * k))), max(16, int(round(h_px * k)))
-    hidden = sheet_planes(doc) if hide_sheets else [obj.ImagePlane]
-    stop_animation(view)
-    user = view.getCamera()
-    try:
-        with HiddenObjects(hidden), DrawStyle(doc, style):
-            # frame the image plane as it is in 3D: sheet size x Scale
-            k = float(getattr(obj, "Scale", 1.0) or 1.0)
-            view.setCamera(plane_camera(obj.ImagePlane.Placement, data.width * k,
-                                        data.height * k))
-            img = grab(view, w_px, h_px, "white" if style == "edges" else "current")
-    finally:
-        view.setCamera(user)
+    hidden = sheet_planes(obj.Document) if hide_sheets else [obj.ImagePlane]
+    img = _plane_shot(obj, data, hidden, style, "white" if style == "edges" else "current",
+                      max_px)
     if style == "edges":
         img = grayscale(img)
     return img, {"mode": "plane", "style": style, "hide_sheets": bool(hide_sheets)}
+
+
+def capture_below(obj, data, max_px=1600):
+    """Transparent QImage of the model under a flat sheet, without the
+    sheets: the camera is on the sheet's plane, so what is in front of it
+    is left out. The document is not marked as modified."""
+    import FreeCADGui as Gui
+    require_gui()
+    gdoc = Gui.getDocument(obj.Document.Name)
+    modified = gdoc.Modified
+    try:
+        return _plane_shot(obj, data, sheet_planes(obj.Document), "shaded", "transparent",
+                           max_px, distance=0.01)
+    finally:
+        if not modified:
+            gdoc.Modified = False
 
 
 # ----------------------------------------------------------------------

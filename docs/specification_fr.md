@@ -279,6 +279,13 @@ ne voit que ses parois du fond : une ligne désigne le plan qui y passe, une
 case le plan parallèle à la paroi, un cercle un cylindre. Corps PartDesign et
 esquisse dans le plan d'une feuille depuis une seconde barre d'outils.
 
+**v0.6 : table lumineuse** (fait)
+
+Sur la planche, les croquis et le modèle situés sous la feuille se voient à
+travers elle, papier opaque compris. Les croquis sont projetés depuis leurs
+images (sans la vue 3D), le modèle est capturé caméra posée sur le plan. Simple
+aide de la planche : rien n'est enregistré ni exporté.
+
 **Au-delà**
 - Export SVG.
 - Pointe biseautée sensible à l'inclinaison, palettes personnalisées.

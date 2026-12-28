@@ -61,6 +61,7 @@ Version 0.5.0 (0.6 in development: curved sheets, drawing in the 3D view).
 | Colour palettes (cool, warm and neutral greys, accents), transparent colours | done |
 | Camera-aligned guide for an existing sheet | next |
 | Sheet from a line: draw a line in the 3D view, get a sheet standing on it, perpendicular to the screen | experimental (0.6) |
+| Light table: sketches and model under the sheet seen through it on the board | done (0.6) |
 | Sheet on a 3D grid (box or cylinder) shown while placing it | done (0.6) |
 | Body and Sketcher sketch from the Croquis toolbar, in the plane of a sheet | done (0.6) |
 | Curved sheets: a curve sliding along another, or extruded | experimental (0.6) |
@@ -163,6 +164,16 @@ parallel planes, the camera turns as usual. The bar at the top sets the shape
 default; the lines sit on round coordinates, the orange ones pass through the
 origin. With a round face selected first, the cylinder takes its axis and
 radius.
+
+### See what is below
+
+![The same sheet without and with the light table](docs/images/32_see_below.png)
+
+The board works like a light table: the sketches lying on or behind the
+sheet, and the model, show through it in true size, even through an opaque
+paper. It is on by default; the button beside the tools, or `X`, switches it,
+and its menu chooses *Sketches below* and *Model below*. Only a help for
+drawing: never stored, never exported. The opacity is in the preferences.
 
 ### Drawing in space (experimental)
 
@@ -321,6 +332,7 @@ taper and end taper (0 % blunt, 100 % pointed).
 | `Ctrl+Z`, `Ctrl+Shift+Z` / `Ctrl+Y` | Undo / redo |
 | Mouse wheel | Zoom around the cursor |
 | Middle button drag, or `Space` + drag | Pan |
+| `X` | See what is below: the sketches and the model under the sheet, through its paper |
 | `F` | Fit the sheet in the window |
 
 *Sheet size…* on the board adds room on any side of the sheet afterwards
@@ -341,7 +353,7 @@ Live update can be turned off in *Edit > Preferences > Croquis*.
 *Edit > Preferences > Croquis* sets the language (same as FreeCAD, or
 forced), QML or classic widget panels, the defaults of new sheets, live 3D
 update, the guide of *Sketch on a face*, whether FreeCAD hides during a
-*Screen capture*, the 3D grid, the experimental *Drawing in space* commands, and the
+*Screen capture*, the 3D grid, what is seen below the sheet, the experimental *Drawing in space* commands, and the
 pen input (pressure curve, pressure from mouse
 speed, smoothing).
 

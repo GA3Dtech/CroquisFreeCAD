@@ -72,6 +72,7 @@ class Compositor(object):
         self.layers = {}
         self.hidden = set()     # id() of strokes not painted
         self.underlay = None    # QImage of the 3D view guide (format v2)
+        self.backdrop = None    # QImage seen through the paper (light table, board only)
         self.image = new_image(self.w, self.h)
         self.load_underlay()
         self.rebuild()
@@ -278,10 +279,15 @@ class Compositor(object):
         return self.refresh_strokes([stroke])
 
     def reference(self, drawing_only=False):
-        """Picture the fill tool looks at: the composite as shown, or the
-        drawing alone (strokes and texts: no paper, guide nor pictures)."""
+        """Picture the fill tool looks at: the composite as shown (without
+        what is seen through the paper), or the drawing alone (strokes and
+        texts: no paper, guide nor pictures)."""
         if not drawing_only:
-            return self.image
+            if self.backdrop is None:
+                return self.image
+            img = new_image(self.w, self.h)
+            self._compose(img, None, None)
+            return img
         img = new_image(self.w, self.h)
         painter = QtGui.QPainter(img)
         try:
@@ -300,7 +306,11 @@ class Compositor(object):
     # --- composition
     def compose(self, rect=None):
         """Recompose the whole image, or only `rect` (QRect)."""
-        painter = QtGui.QPainter(self.image)
+        self._compose(self.image, rect, self.backdrop)
+        return rect
+
+    def _compose(self, image, rect, backdrop):
+        painter = QtGui.QPainter(image)
         try:
             if rect is not None:
                 painter.setClipRect(rect)
@@ -308,6 +318,10 @@ class Compositor(object):
             color = model.paper_color(self.sheet.paper) if self.paper else None
             painter.fillRect(self.bounds, QtGui.QColor(color) if color
                              else QtGui.QColor(0, 0, 0, 0))
+            if backdrop is not None:
+                painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
+                painter.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, True)
+                painter.drawImage(QtCore.QRectF(self.bounds), backdrop)
             if self.underlay is not None and self.show_underlay \
                     and self.sheet.layers["underlay"]["visible"]:
                 painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
@@ -323,7 +337,6 @@ class Compositor(object):
                 painter.drawImage(0, 0, img)
         finally:
             painter.end()
-        return rect
 
 
 def render_sheet(sheet, dpi=None, paper=True, export=True, underlay=False):

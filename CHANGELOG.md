@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- *See what is below* (`X`): on the board, the sketches and the model lying
+  under the sheet show through it, whatever its paper; on by default, never
+  stored nor exported.
 - *Sheet on the 3D grid*: a box or cylinder grid around the model, there only
   while placing a sheet; click the plane or the cylinder. Shape, step and size
   in its bar and in the preferences.

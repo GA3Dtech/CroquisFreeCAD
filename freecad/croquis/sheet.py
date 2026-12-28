@@ -555,6 +555,72 @@ def refresh_later(obj):
     QtCore.QTimer.singleShot(0, run)
 
 
+BELOW_MAX_PX = 1600       # long side of the pictures of the light table
+_below_cache = {}         # (document, sheet) -> (what was drawn, QImage)
+
+
+def _drawing_only(obj):
+    """The drawing of a sheet without its paper, as it is now (its open
+    board first)."""
+    from .qt import QtGui
+    from .render import compositor
+    board = board_of(obj)
+    if board is None and model.paper_color(obj.Paper) is None:
+        return QtGui.QImage(obj.ImagePlane.ImageFile)
+    data = board.sheet if board is not None else sheet_data(obj)
+    state = (hash(data.to_json()), data.dpi, tuple(sorted(data.files.items())))
+    key = _key(obj)
+    if key not in _below_cache or _below_cache[key][0] != state:
+        dpi = min(data.dpi, BELOW_MAX_PX * 25.4 / max(data.width, data.height))
+        _below_cache[key] = (state, compositor.render_sheet(data, dpi=dpi, paper=False))
+    return _below_cache[key][1]
+
+
+def can_see_below(obj):
+    """A flat sheet of the 3D view (not a notebook page)."""
+    return obj.ImagePlane is not None and not is_curved(obj) and notebook_of(obj) is None
+
+
+def sheets_below(obj):
+    """[(support, QImage)] of the sheets shown in the 3D view that lie, at
+    least partly, on or behind the plane of a flat sheet."""
+    from .render import below
+    target = support_of(obj)
+    out = []
+    for o in obj.Document.Objects:
+        if o is obj or not is_sheet(o) or o.ImagePlane is None \
+                or notebook_of(o) is not None or not is_shown(o):
+            continue
+        lie = support_of(o)
+        if below.under(target, lie):
+            out.append((lie, _drawing_only(o)))
+    return out
+
+
+def picture_below(obj, data, sketches=True, scene=True, opacity=0.45):
+    """Light table: what lies under a flat sheet (the other sheets, the
+    model), as a see-through QImage framed on the sheet; None when there is
+    nothing. The document is not changed."""
+    if not can_see_below(obj) or not (sketches or scene):
+        return None
+    from .render import below
+    w, h = data.pixel_size()
+    k = min(1.0, float(BELOW_MAX_PX) / max(w, h))
+    w, h = max(1, int(round(w * k))), max(1, int(round(h * k)))
+    layers = []
+    if scene:
+        from . import capture
+        try:
+            layers.append((capture.capture_below(obj, data, BELOW_MAX_PX), 0.6 * opacity))
+        except Exception as exc:            # no 3D view: the sketches still show
+            App.Console.PrintWarning("Croquis: model below not shown (%s)\n" % exc)
+    if sketches:
+        found = sheets_below(obj)
+        if found:
+            layers.append((below.project(support_of(obj), found, w, h), opacity))
+    return below.stack(w, h, layers) if layers else None
+
+
 PREVIEW_MAX_PX = 2500     # long side of the live 3D preview texture
 
 
@@ -740,6 +806,17 @@ def open_board(obj):
         if target is not None:
             preview_image(target, board.sheet)
 
+    def see_below(board):
+        doc = App.listDocuments().get(doc_name)
+        target = doc.getObject(obj_name) if doc is not None else None
+        if target is None:
+            return None
+        guide = board.sheet.underlay is not None \
+            and board.sheet.layers["underlay"]["visible"]       # the model is there already
+        return picture_below(target, board.sheet, bool(prefs.get("SeeSketches")),
+                             bool(prefs.get("SeeModel")) and not guide,
+                             prefs.get("SeeOpacity") / 100.0)
+
     from . import prefs
     _watch_saves()
     data = sheet_data(obj)
@@ -748,13 +825,15 @@ def open_board(obj):
         tables.refresh(data, obj.Document)
     board = SheetBoard(data, "%s - Croquis" % obj.Label, on_apply=apply,
                        export_path=os.path.join(export_dir, obj.Label + ".png"),
-                       on_preview=preview if prefs.get("LiveUpdate") else None)
+                       on_preview=preview if prefs.get("LiveUpdate") else None,
+                       on_below=see_below if can_see_below(obj) else None)
     board.canvas.doc_name = doc_name
     board.sheet_name = obj_name
     sub = mdi.addSubWindow(board)
     sub.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
     sub.setWindowIcon(QtGui.QIcon(icon("Croquis.svg")))
-    sub.destroyed.connect(lambda *_a: _boards.pop(key, None))
+    sub.destroyed.connect(lambda *_a: (_boards.pop(key, None), _below_cache.clear()))
+    sub.aboutToActivate.connect(board.see_below_later)      # other sheets may have changed
     _boards[key] = sub
     sub.showMaximized()
     mdi.setActiveSubWindow(sub)

@@ -23,6 +23,7 @@ are given in English.
 - [Capturing the 3D view](#capturing-the-3d-view)
 - [Back in 3D](#back-in-3d)
 - [Sheet on the 3D grid](#sheet-on-the-3d-grid)
+- [See what is below](#see-what-is-below)
 - [Drawing in space](#drawing-in-space)
 - [From the sketch to the model](#from-the-sketch-to-the-model)
 - [Notebook](#notebook)
@@ -227,6 +228,27 @@ The bar at the top sets the shape, the step between the lines and the size.
 *Auto* fits the model, on round coordinates; orange lines pass through the
 origin. Select a round face before the command to centre a cylinder on it.
 
+## See what is below
+
+On the board, a sheet is a light table: what lies under it shows through,
+whatever its paper.
+
+![The same sheet without and with the light table](images/32_see_below.png)
+
+- **Sketches below**: the other sheets, flat or curved, in true size and at
+  their place, without their paper and even through the model. A sheet
+  crossing this one is cut at the crossing; a perpendicular one, seen from
+  its edge, does not show.
+- **Model below**: the part of the model behind the sheet. With a 3D guide
+  under the drawing, the guide already shows it and this one steps aside.
+
+The button beside the tools, or `X`, switches everything; its arrow opens the
+two choices. *Below* means behind the sheet, seen from its front. What is
+hidden in the 3D view, and notebook pages, stay hidden. The picture is taken
+again each time the board comes to the front; press `X` twice after moving
+something. Nothing of it is stored, exported, copied or used by the fill tool.
+A curved sheet has no light table: draw on it in the 3D view.
+
 ## Drawing in space
 
 These commands are experimental and off by default: tick *Drawing in space
@@ -368,6 +390,7 @@ paper is transparent).
   of *Sketch on a face*.
 - **Screen capture**: hide FreeCAD during the capture, to reach the
   applications behind it.
+- **See what is below**: on or off, sketches, model, opacity.
 - **Sheet on the 3D grid**: its shape, step and size.
 - **Experimental**: the *Drawing in space* commands, off by default.
 - **Pen input**: pressure curve, pressure simulated from mouse speed,

@@ -52,6 +52,10 @@ DEFAULTS = {
     "FaceGuide": "shaded",          # Sketch on a face: none / edges / wireframe / shaded
     "ScreenCaptureHideFreeCAD": False,  # Screen capture: FreeCAD minimized during the grab
     "DrawInSpace": False,           # experimental: curved sheets, drawing in the 3D view
+    "SeeBelow": True,               # light table of the board: on
+    "SeeSketches": True,            # ... shows the sheets under the sheet
+    "SeeModel": True,               # ... and the model
+    "SeeOpacity": 45,               # ... at this opacity, %
     "GridShape": "box",             # Sheet on the 3D grid: box, or X / Y / Z (cylinder)
     "GridStep": 0.0,                # mm between its lines, 0 = automatic
     "GridSize": 0.0,                # mm, 0 = around the model
@@ -180,6 +184,20 @@ class PreferencePage(object):
         f.addRow(tr("Sketch on a face, 3D guide:"), self.face_guide)
         lay.addWidget(g)
 
+        # --- light table
+        g = QtWidgets.QGroupBox(tr("See what is below"))
+        f = QtWidgets.QFormLayout(g)
+        self.see_below = QtWidgets.QCheckBox(tr("See through the sheet on the drawing board"))
+        self.see_sketches = QtWidgets.QCheckBox(tr("Sketches below"))
+        self.see_model = QtWidgets.QCheckBox(tr("Model below"))
+        self.see_opacity = QtWidgets.QSpinBox()
+        self.see_opacity.setRange(5, 100)
+        self.see_opacity.setSuffix(" %")
+        for w in (self.see_below, self.see_sketches, self.see_model):
+            f.addRow(w)
+        f.addRow(tr("Opacity:"), self.see_opacity)
+        lay.addWidget(g)
+
         # --- 3D grid
         from . import view3d
         g = QtWidgets.QGroupBox(tr("Sheet on the 3D grid"))
@@ -256,6 +274,10 @@ class PreferencePage(object):
         select_data(self.face_guide, get("FaceGuide"))
         self.hide_freecad.setChecked(get("ScreenCaptureHideFreeCAD"))
         self.space.setChecked(get("DrawInSpace"))
+        self.see_below.setChecked(get("SeeBelow"))
+        self.see_sketches.setChecked(get("SeeSketches"))
+        self.see_model.setChecked(get("SeeModel"))
+        self.see_opacity.setValue(get("SeeOpacity"))
         select_data(self.grid_shape, get("GridShape"))
         self.grid_step.setValue(get("GridStep"))
         self.grid_size.setValue(get("GridSize"))
@@ -273,6 +295,10 @@ class PreferencePage(object):
         put("LiveUpdate", self.live.isChecked())
         put("FaceGuide", self.face_guide.currentData())
         put("ScreenCaptureHideFreeCAD", self.hide_freecad.isChecked())
+        put("SeeBelow", self.see_below.isChecked())
+        put("SeeSketches", self.see_sketches.isChecked())
+        put("SeeModel", self.see_model.isChecked())
+        put("SeeOpacity", self.see_opacity.value())
         put("GridShape", self.grid_shape.currentData())
         put("GridStep", self.grid_step.value())
         put("GridSize", self.grid_size.value())

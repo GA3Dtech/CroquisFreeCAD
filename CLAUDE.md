@@ -18,6 +18,7 @@ by a linked `Image::ImagePlane`. Read `README.md` first; the full design
 | `freecad/croquis/render/stroke_geom.py` | Pure geometry: input smoothing, pressure from speed, Catmull-Rom, Schneider Bezier fitting, width profile, hit testing |
 | `freecad/croquis/render/brushes.py` | Draws one stroke into a QImage (raster brushes, vector strokes as dense pseudo strokes, grain) |
 | `freecad/croquis/render/compositor.py` | Layer caches, erasers (DestinationOut), hidden strokes, blend modes, paper, partial composite, PNG export |
+| `freecad/croquis/render/below.py` | Light table: sheets under a flat sheet projected on it (`sheet.picture_below`, `Compositor.backdrop`; board only) |
 | `freecad/croquis/canvas/view.py` | SheetCanvas (input devices, zoom, pan, shortcuts, painting) and SheetBoard (toolbar, tool options, paper / layers panel) |
 | `freecad/croquis/canvas/tools.py` | One object per tool: brushes, straight line, spline, erasers, vector edit |
 | `freecad/croquis/canvas/undo.py` | QUndoStack commands at stroke level |

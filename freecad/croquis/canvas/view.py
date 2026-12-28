@@ -67,7 +67,7 @@ _TOOL_KEYS = dict((int(k), t) for t, _i, k in BOARD_TOOLS)
 # (Delete would delete the selected document objects, Ctrl+Z undo in 3D,
 # Ctrl+C / Ctrl+V copy and paste document objects)
 _OWN_KEYS = set(_TOOL_KEYS) | set(int(k) for k in (
-    QtCore.Qt.Key_F, QtCore.Qt.Key_Space, QtCore.Qt.Key_C,
+    QtCore.Qt.Key_F, QtCore.Qt.Key_X, QtCore.Qt.Key_Space, QtCore.Qt.Key_C,
     QtCore.Qt.Key_BracketLeft, QtCore.Qt.Key_BracketRight,
     QtCore.Qt.Key_Z, QtCore.Qt.Key_Y, QtCore.Qt.Key_Delete, QtCore.Qt.Key_Backspace,
     QtCore.Qt.Key_Escape, QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter))
@@ -204,6 +204,7 @@ class SheetCanvas(QtWidgets.QWidget):
     settingsChanged = QtCore.Signal()
     zoomChanged = QtCore.Signal(float)
     sheetEdited = QtCore.Signal()       # paper / layer settings (not undoable)
+    seeBelowToggled = QtCore.Signal()   # X key
 
     def __init__(self, sheet, parent=None):
         QtWidgets.QWidget.__init__(self, parent)
@@ -507,7 +508,7 @@ class SheetCanvas(QtWidgets.QWidget):
     def copy_render(self):
         """Copy the rendered sheet to the clipboard (paste it into a mail,
         a report...)."""
-        QtWidgets.QApplication.clipboard().setImage(self.compositor.image.copy())
+        QtWidgets.QApplication.clipboard().setImage(self.compositor.reference().copy())
 
     # ------------------------------------------------------------------
     #  Images
@@ -1000,6 +1001,8 @@ class SheetCanvas(QtWidgets.QWidget):
             self.set_size(self.current()["size"] * 1.2)
         elif k == int(QtCore.Qt.Key_F):
             self.fit()
+        elif k == int(QtCore.Qt.Key_X):
+            self.seeBelowToggled.emit()
         elif k == int(QtCore.Qt.Key_Space):
             if not event.isAutoRepeat():
                 self._space = True
@@ -1224,13 +1227,22 @@ class SheetBoard(QtWidgets.QWidget):
     PNG export."""
 
     PREVIEW_DELAY_MS = 400      # pause after a change before the 3D preview
+    BELOW_DELAY_MS = 60         # after the board comes to the front
 
     closing = QtCore.Signal()
 
     def __init__(self, sheet, title, on_apply=None, export_path="", parent=None,
-                 on_preview=None):
+                 on_preview=None, on_below=None):
         QtWidgets.QWidget.__init__(self, parent)
         self.on_apply = on_apply
+        # light table: on_below(board) gives the picture of what lies under
+        # the sheet (None: not offered)
+        self.on_below = on_below
+        self._below_timer = QtCore.QTimer(self)
+        self._below_timer.setSingleShot(True)
+        self._below_timer.setInterval(self.BELOW_DELAY_MS)
+        self._below_timer.timeout.connect(self.see_below)
+        self._guide_shown = None
         # live 3D: called with the board a moment after each change (the
         # image plane shows the strokes; the document is written on apply)
         self.on_preview = on_preview
@@ -1293,8 +1305,10 @@ class SheetBoard(QtWidgets.QWidget):
         c.zoomChanged.connect(lambda _z: self._sync_status())
         c.undo_stack.indexChanged.connect(lambda _i: self._sync_status())
         c.sheetEdited.connect(self._on_edited)
+        c.seeBelowToggled.connect(self.below_action.trigger)
         c.undo_stack.indexChanged.connect(lambda _i: self.schedule_preview())
         c.sheetEdited.connect(self.schedule_preview)
+        c.sheetEdited.connect(self._guide_toggled)
         self._sync_tool(c.tool)
         self._sync_settings()
         self._sync_status()
@@ -1351,6 +1365,7 @@ class SheetBoard(QtWidgets.QWidget):
                 tb.addWidget(self._shape_button(a))
             else:
                 tb.addAction(a)
+        tb.addWidget(self._below_button())      # early: never in the overflow menu
         tb.addSeparator()
 
         self.color_btn = QtWidgets.QToolButton()
@@ -1595,6 +1610,73 @@ class SheetBoard(QtWidgets.QWidget):
         if r == QtWidgets.QMessageBox.Yes:
             self.canvas.clear_sheet()
 
+    # --- light table
+    def _below_button(self):
+        """Switch of the light table; its menu says what is seen."""
+        from .. import prefs
+        self.below_action = QAction(QtGui.QIcon(icon("SeeBelow.svg")),
+                                    tr("See what is below"), self)
+        self.below_action.setCheckable(True)
+        self.below_action.setChecked(bool(prefs.get("SeeBelow")) and self.on_below is not None)
+        self.below_action.setEnabled(self.on_below is not None)
+        self.below_action.setToolTip(tr(
+            "Light table: the sketches and the model lying under the sheet show through it, "
+            "whatever its paper; never exported (X)"))
+        self.below_action.toggled.connect(lambda on: self._below_changed("SeeBelow", on))
+        btn = QtWidgets.QToolButton(self)
+        btn.setDefaultAction(self.below_action)
+        btn.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
+        menu = QtWidgets.QMenu(btn)
+        self.below_choices = {}
+        for key, label in (("SeeSketches", tr("Sketches below")), ("SeeModel", tr("Model below"))):
+            a = menu.addAction(label)
+            a.setCheckable(True)
+            a.setChecked(bool(prefs.get(key)))
+            a.toggled.connect(lambda on, k=key: self._below_changed(k, on))
+            self.below_choices[key] = a
+        btn.setMenu(menu)
+        return btn
+
+    def _below_changed(self, key, on):
+        from .. import prefs
+        prefs.put(key, bool(on))
+        self.see_below()
+
+    def _guide_toggled(self):
+        shown = self.sheet.underlay is not None and self.sheet.layers["underlay"]["visible"]
+        if shown != self._guide_shown:      # with the 3D guide the model is not shown twice
+            self._guide_shown = shown
+            self.see_below_later()
+
+    def see_below_later(self):
+        if self.on_below is not None:
+            self._below_timer.start()
+
+    def showEvent(self, event):
+        QtWidgets.QWidget.showEvent(self, event)
+        self.see_below_later()
+
+    def see_below(self):
+        """Take the picture of what lies under the sheet again."""
+        self._below_timer.stop()
+        if self.on_below is None or not self.isVisible():
+            return
+        if self.canvas._input is not None:              # not in the middle of a stroke
+            self.see_below_later()
+            return
+        img = None
+        if self.below_action.isChecked():
+            try:
+                img = self.on_below(self)
+            except Exception as exc:
+                import FreeCAD as App
+                App.Console.PrintWarning("Croquis: what is below is not shown (%s)\n" % exc)
+        comp = self.canvas.compositor
+        if img is not None or comp.backdrop is not None:
+            comp.backdrop = img
+            comp.compose()
+            self.canvas.update()
+
     # --- document
     def schedule_preview(self):
         if self.on_preview is None:
@@ -1643,6 +1725,8 @@ class SheetBoard(QtWidgets.QWidget):
 
     def closeEvent(self, event):
         self.closing.emit()             # a drawing in the 3D view ends first
+        self.on_below = None
+        self._below_timer.stop()
         self.stop_preview()
         self.canvas.commit_text()       # a text being typed is kept
         if self.is_modified():
