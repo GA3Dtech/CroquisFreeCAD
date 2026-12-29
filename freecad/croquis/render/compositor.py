@@ -58,7 +58,8 @@ class Compositor(object):
     """Layer caches and composite image of a sheet at a given resolution
     (pixels per mm, the sheet's own by default)."""
 
-    def __init__(self, sheet, scale=None, paper=True, export=False, underlay=None):
+    def __init__(self, sheet, scale=None, paper=True, export=False, underlay=None,
+                 hidden=()):
         self.sheet = sheet
         self.export = export
         # the guide: shown on the board, left out of exports unless asked
@@ -70,7 +71,7 @@ class Compositor(object):
         self.h = max(1, int(round(sheet.height * self.scale)))
         self.bounds = QtCore.QRect(0, 0, self.w, self.h)
         self.layers = {}
-        self.hidden = set()     # id() of strokes not painted
+        self.hidden = set(hidden)       # id() of strokes not painted
         self.underlay = None    # QImage of the 3D view guide (format v2)
         self.backdrop = None    # QImage seen through the paper (light table, board only)
         self.image = new_image(self.w, self.h)
@@ -339,12 +340,12 @@ class Compositor(object):
             painter.end()
 
 
-def render_sheet(sheet, dpi=None, paper=True, export=True, underlay=False):
+def render_sheet(sheet, dpi=None, paper=True, export=True, underlay=False, hidden=()):
     """Final image of a sheet (QImage), at its own resolution or `dpi`.
     export=True: as in the image plane (no guide unless `underlay`, only
-    the images to render)."""
+    the images to render). hidden: id() of strokes and elements left out."""
     comp = Compositor(sheet, scale=(dpi / 25.4) if dpi else None, paper=paper, export=export,
-                      underlay=underlay or not export)
+                      underlay=underlay or not export, hidden=hidden)
     return comp.image
 
 

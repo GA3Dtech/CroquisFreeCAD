@@ -285,9 +285,16 @@ the settings follow you; undo belongs to each sheet.
 
 A bar
 at the top of the view holds the tools, undo, the colour, *Look straight at
-the sheet* and *Finish*. Tool keys (`P`, `G`, `M`, `L`, `S`…), `Ctrl+Z`,
+the sheet*, *Move or rotate* and *Finish*. The shapes' button opens the list:
+circle, ellipse, rectangle, arc. Tool keys (`P`, `G`, `M`, `L`, `S`…), `Ctrl+Z`,
 `[` and `]` work as on the board, whose tab stays open beside. Off the
 sheet, the left button does what it always does.
+
+**Edit vector strokes** (`V`) works there too: click a line, a spline or a
+shape, its control points show; drag the stroke to move it, a point to
+reshape it, even beside the sheet. The colour and `[` `]` change the selected
+stroke, `Delete` removes it, `Esc` unselects it (once more: finish). Texts and
+pictures move the same way.
 
 ![Drawing on a curved sheet in the 3D view](images/30_draw_in_3d.png)
 

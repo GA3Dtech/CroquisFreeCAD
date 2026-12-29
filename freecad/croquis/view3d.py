@@ -47,7 +47,7 @@ TABLET = (E.TabletPress, E.TabletMove, E.TabletRelease)
 # Board tools that make sense in the 3D view (text needs its editor, the
 # scale tool a dialog on the sheet)
 TOOLS = ("pencil", "grease", "marker", "highlight", "line", "spline", "arrow", "fill",
-         "shape", "eraser")
+         "shape", "eraser", "edit")
 
 
 def status(text):
@@ -452,6 +452,47 @@ class GridView(object):
             self.view.getSceneGraph().removeChild(self.root)
         except Exception:           # the view is gone
             pass
+
+
+class Marks(GridView):
+    """The selection of the edit tool: its outline and control points."""
+
+    LINE = (0.18, 0.48, 0.90)
+    SIZES = ((13, (1.0, 1.0, 1.0)), (9, LINE)), ((9, (1.0, 1.0, 1.0)), (6, LINE))
+
+    def __init__(self, view):
+        from pivy import coin
+        GridView.__init__(self, view)
+        self.over = self._lines(self.LINE, 1, coin.SoAnnotation())
+        self.dots = [self._dots(sizes) for sizes in self.SIZES]
+
+    def _dots(self, sizes):
+        from pivy import coin
+        sep = coin.SoAnnotation()
+        points = coin.SoCoordinate3()
+        sep.addChild(points)
+        sets = []
+        for size, color in sizes:               # a white rim under each point
+            style, base, dots = coin.SoDrawStyle(), coin.SoBaseColor(), coin.SoPointSet()
+            style.pointSize = size
+            base.rgb = color
+            for node in (style, base, dots):
+                sep.addChild(node)
+            sets.append(dots)
+        return points, sets, self._switch(sep)
+
+    def set(self, lines, main=(), second=()):
+        """Polylines and two sizes of points, in space."""
+        from pivy import coin
+        self._set(self.over, lines)
+        for (points, sets, switch), pts in zip(self.dots, (main, second)):
+            pts = [tuple(float(c) for c in p) for p in pts]
+            switch.whichChild = coin.SO_SWITCH_ALL if pts else coin.SO_SWITCH_NONE
+            points.point.setNum(len(pts))
+            if pts:
+                points.point.setValues(0, len(pts), pts)
+            for dots in sets:
+                dots.numPoints = len(pts)
 
 
 class Tag(QtWidgets.QLabel):
@@ -1018,11 +1059,18 @@ class Draw3D(ViewInput):
         self.scene = GridView(self.view)
         self.scene.set_lines([(line, False) for line in Outline(self.support).outline()])
         self.tag = Tag(self.widget)
+        self.marks = Marks(self.view)
+        self.lifted = None              # stroke or element left out of the picture: dragged
+        data = self.canvas.sheet
         if self.canvas.tool not in TOOLS:
             self.canvas.set_tool("pencil")
+        elif self.canvas.tool == "edit" and not (data.strokes or data.elements):
+            self.canvas.set_tool(self.canvas.last_brush)        # nothing to edit: draw
         self.canvas.undo_stack.indexChanged.connect(self._edited)
+        self.canvas.settingsChanged.connect(self._show_marks)   # selection, tool
         self.bar = self._toolbar()
         board.closing.connect(self.stop)
+        self._show_marks()
         sheet.set_drawing(self.doc_name, self.obj_name, True)    # a transparent surface can be seen
         self.viewport.setCursor(QtCore.Qt.CrossCursor)
         status(tr("Croquis: draw on the sheet in the 3D view; the view turns as usual away "
@@ -1049,7 +1097,12 @@ class Draw3D(ViewInput):
         bar.addAction(a)
         bar.addSeparator()
         for key in TOOLS:
-            bar.addAction(self.board.tool_actions[key])
+            if key == "shape":
+                btn = self.board.new_shape_button(bar)      # the whole button opens the
+                btn.setPopupMode(QtWidgets.QToolButton.InstantPopup)    # list: for a pen
+                bar.addWidget(btn)
+            else:
+                bar.addAction(self.board.tool_actions[key])
         bar.addSeparator()
         for text, tip, run in (
                 ("↶", tr("Undo") + " (Ctrl+Z)", self.canvas.undo_stack.undo),
@@ -1174,8 +1227,32 @@ class Draw3D(ViewInput):
         from .render import stroke_geom as geom
         return geom.pressure_curve(pressure, prefs.get("PressureCurve"))
 
-    def press(self, pos, pressure, mods):
+    def _taken(self, pos):
+        """Sheet point a press takes: on the sheet, or on a control point of
+        the edited stroke, which may lie beside it."""
         xy = self._sheet_point(pos)
+        editing = self.canvas.tool == "edit" and self.canvas.selection() is not None
+        if xy is None and editing:
+            off = self._sheet_point(pos, inside=False)
+            if off is not None:
+                self._set_reach(pos, off)
+                if self.canvas.handler.grabs(self._widget(off)):
+                    return off
+        return xy
+
+    def _set_reach(self, pos, xy):
+        """Pick distances are in pixels of this view, not of the board."""
+        spans = []
+        for dx, dy in ((8, 0), (0, 8)):
+            p = self._sheet_point(QtCore.QPointF(pos.x() + dx, pos.y() + dy), inside=False)
+            if p is not None:
+                spans.append(((p[0] - xy[0]) ** 2 + (p[1] - xy[1]) ** 2) ** 0.5 / 8.0)
+        if spans and min(spans) > 0:
+            mm = (spans[0] * spans[-1]) ** 0.5
+            self.canvas.reach = mm * self.canvas.scale * self.canvas.zoom
+
+    def press(self, pos, pressure, mods):
+        xy = self._taken(pos)
         self.away = None
         if xy is None:
             i = self._other(pos)
@@ -1186,6 +1263,7 @@ class Draw3D(ViewInput):
         self._light(None)
         self.path = [xy]
         self.last = xy
+        self._set_reach(pos, xy)
         self.canvas.handler.press(self._widget(xy), self._curve_pressure(pressure), mods)
         self._show()
         return True
@@ -1212,7 +1290,7 @@ class Draw3D(ViewInput):
             if xy is not None:
                 self.canvas.handler.move(self._widget(xy), None, mods)
                 self._show()
-        elif self._sheet_point(pos) is None:
+        elif self._taken(pos) is None:
             self._light(self._other(pos), pos)
         else:
             self._light(None)
@@ -1230,11 +1308,40 @@ class Draw3D(ViewInput):
         flat = self.path
         preview = getattr(self.canvas.handler, "preview", None)
         stroke = getattr(preview, "stroke", None)
+        if self.canvas.tool == "edit":
+            flat = []                       # not the way of the pen
+            self._lift()
+            self._show_marks()
         if stroke is not None:
             flat = [(p[0], p[1]) for p in stroke.points]
             if stroke.kind == "vector" and len(flat) >= 4:
                 flat = [(p[0], p[1]) for p in geom.sample_chain(flat, 1.0)]
         self.overlay.set(self.support.points(flat) if len(flat) > 1 else [], self._color())
+
+    def _lift(self):
+        """What is dragged leaves its old place in the picture."""
+        busy = self.canvas.handler.busy and len(self.path) > 1
+        lifted = self.canvas.selection() if busy else None
+        if lifted is not self.lifted:
+            self.lifted = lifted
+            obj = self.obj()
+            if obj is not None:
+                sheet.preview_image(obj, self.board.sheet,
+                                    hidden=() if lifted is None else (id(lifted),))
+
+    def _show_marks(self):
+        """Outline and control points of the selected stroke."""
+        if not self.active:
+            return
+        lines, main, second = [], [], []
+        if self.canvas.tool == "edit" and self.canvas.selection() is not None:
+            lines, main, second = self.canvas.handler.marks()
+        if self.support.curved:             # they follow the surface
+            lines = [[(a[0] + (b[0] - a[0]) * i / 16.0, a[1] + (b[1] - a[1]) * i / 16.0)
+                      for a, b in zip(line, line[1:]) for i in range(17)] for line in lines]
+        self.marks.set([self.support.points(line) for line in lines],
+                       self.support.points(main) if main else (),
+                       self.support.points(second) if second else ())
 
     def _edited(self, *_a):
         """A stroke added, undone...: at once in the 3D view."""
@@ -1243,7 +1350,9 @@ class Draw3D(ViewInput):
         obj = self.obj()
         if obj is not None:
             self.board.stop_pending_preview()
+            self.lifted = None
             sheet.preview_image(obj, self.board.sheet)
+            self._show_marks()
 
     # --- keys
     def wants_key(self, event):
@@ -1259,12 +1368,16 @@ class Draw3D(ViewInput):
             return True
         if k in (int(QtCore.Qt.Key_Return), int(QtCore.Qt.Key_Enter),
                  int(QtCore.Qt.Key_Backspace)):
-            return bool(getattr(self.canvas.handler, "busy", False))
+            if self.canvas.tool != "edit":
+                return bool(getattr(self.canvas.handler, "busy", False))
+        if k in (int(QtCore.Qt.Key_Delete), int(QtCore.Qt.Key_Backspace)):
+            return self.canvas.tool == "edit"       # never the objects of the document
         return _TOOL_KEYS.get(k) in TOOLS
 
     def key(self, event):
         if int(event.key()) == int(QtCore.Qt.Key_Escape) \
-                and not getattr(self.canvas.handler, "busy", False):
+                and not getattr(self.canvas.handler, "busy", False) \
+                and self.canvas.selection() is None:
             self.stop()
             return
         if int(event.key()) == int(QtCore.Qt.Key_Tab):
@@ -1280,8 +1393,11 @@ class Draw3D(ViewInput):
         sheet.set_drawing(self.doc_name, self.obj_name, False)
         self.overlay.remove()
         self.scene.remove()
+        self.marks.remove()
+        self.canvas.reach = 1.0
         status("")
         for run in (self.tag.hide, self.tag.deleteLater,
+                    lambda: self.canvas.settingsChanged.disconnect(self._show_marks),
                     lambda: self.canvas.undo_stack.indexChanged.disconnect(self._edited),
                     lambda: self.canvas.handler.cancel(),
                     lambda: self.viewport.unsetCursor(),

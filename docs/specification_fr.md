@@ -268,7 +268,8 @@ texturée (ViewProvider) ; ses courbes sont copiées dans la propriété
 ouverte : outils, pression et annulation sont les siens. Reste possible : lien
 paramétrique vers les courbes sources, guide 3D déplié sur une feuille courbe.
 *Dessiner dans la vue 3D* est toujours proposé ; la feuille se choisit d'un clic
-dans la vue, avant ou pendant le dessin (`Tab` : feuilles superposées) ; les autres commandes sont
+dans la vue, avant ou pendant le dessin (`Tab` : feuilles superposées) ; les traits
+vectoriels s'y déplacent et s'y retouchent (`view3d.Marks`) ; les autres commandes sont
 expérimentales : la préférence `DrawInSpace` (désactivée par
 défaut) les affiche. La teinte et la grille se masquent depuis l'arbre
 (`ShowSurface`) et reviennent pendant le dessin dans la vue 3D.

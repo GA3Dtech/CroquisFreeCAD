@@ -217,6 +217,9 @@ class SheetCanvas(QtWidgets.QWidget):
         self.doc_name = None        # set by sheet.open_board
         self.handler = tools.make_tool(self, self.tool)
         self.zoom = 1.0
+        # pixels of this widget under one pixel of the pen: more or less than
+        # one when the drawing is done in the 3D view (pick distances)
+        self.reach = 1.0
         self.offset = QtCore.QPointF(0, 0)
         # the sheet stays fitted to the window (opening, tab resized) until
         # the user zooms or pans
@@ -766,7 +769,7 @@ class SheetCanvas(QtWidgets.QWidget):
     def pick_stroke(self, pos, kinds=None):
         """Topmost visible stroke under the widget position (or None)."""
         x, y = self.to_mm(pos)
-        tol = tools.PICK_PX / (self.scale * self.zoom)
+        tol = tools.PICK_PX * self.reach / (self.scale * self.zoom)
         for s in reversed(self.sheet.strokes):
             if kinds is not None and s.kind not in kinds:
                 continue
@@ -1462,24 +1465,28 @@ class SheetBoard(QtWidgets.QWidget):
     def _shape_button(self, action):
         """One button for the shapes, with a drop-down menu; it shows and
         reuses the last shape chosen."""
-        btn = QtWidgets.QToolButton(self)
-        btn.setDefaultAction(action)
-        btn.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
-        menu = QtWidgets.QMenu(btn)
         labels = {"circle": tr("Circle"), "ellipse": tr("Ellipse"),
                   "rect": tr("Rectangle (Shift: square)"), "arc": tr("Arc")}
         self.shape_actions = {}
         for kind in ("circle", "ellipse", "rect", "arc"):
-            m = menu.addAction(QtGui.QIcon(icon(SHAPE_ICONS[kind])), labels[kind])
+            m = QAction(QtGui.QIcon(icon(SHAPE_ICONS[kind])), labels[kind], self)
             m.triggered.connect(lambda _c=False, k=kind: self.choose_shape(k))
             self.shape_actions[kind] = m
+        self.shape_button = self.new_shape_button(self, action)
+        return self.shape_button
+
+    def new_shape_button(self, parent, action=None):
+        """The shapes' button, also for the bar of the 3D view."""
+        btn = QtWidgets.QToolButton(parent)
+        btn.setDefaultAction(action or self.tool_actions["shape"])
+        btn.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
+        menu = QtWidgets.QMenu(btn)
+        menu.addActions(list(self.shape_actions.values()))
         btn.setMenu(menu)
-        self.shape_button = btn
         return btn
 
     def choose_shape(self, kind):
         self.canvas.tool_settings["shape"]["kind"] = kind
-        self.tool_actions["shape"].setIcon(QtGui.QIcon(icon(SHAPE_ICONS[kind])))
         self.canvas.set_tool("shape")
         self._sync_settings()
 
@@ -1494,6 +1501,8 @@ class SheetBoard(QtWidgets.QWidget):
         st = c.current()
         erasing = c.tool == "eraser"
         editing_nothing = c.tool == "edit" and c.selection() is None
+        self.tool_actions["shape"].setIcon(
+            QtGui.QIcon(icon(SHAPE_ICONS[c.tool_settings["shape"]["kind"]])))
         self.color_action.setVisible(not erasing)
         self.swatch_action.setVisible(not erasing)
         for w in (self.color_btn, self.swatches, self.size_spin, self.opacity_spin):

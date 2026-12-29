@@ -624,10 +624,11 @@ def picture_below(obj, data, sketches=True, scene=True, opacity=0.45):
 PREVIEW_MAX_PX = 2500     # long side of the live 3D preview texture
 
 
-def preview_image(obj, data):
+def preview_image(obj, data, hidden=()):
     """Live 3D: show `data` on the sheet's image plane by replacing its
     texture in the 3D view only. Nothing changes in the document (no undo
-    step, no file): the next write() loads the real picture."""
+    step, no file): the next write() loads the real picture. hidden: id()
+    of strokes and elements left out."""
     img = obj.ImagePlane
     if img is None or not App.GuiUp:
         return False
@@ -637,7 +638,7 @@ def preview_image(obj, data):
     from .render import compositor
     long_px = max(data.width, data.height) / 25.4 * data.dpi
     dpi = data.dpi if long_px <= PREVIEW_MAX_PX else data.dpi * PREVIEW_MAX_PX / long_px
-    q = compositor.render_sheet(data, dpi=dpi)
+    q = compositor.render_sheet(data, dpi=dpi, hidden=hidden)
     if is_curved(obj):
         from . import curved
         root = getattr(obj.ViewObject.Proxy, "scene", None)

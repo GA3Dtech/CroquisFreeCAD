@@ -482,7 +482,7 @@ class SplineTool(Tool):
     # --- points
     def _near_last(self, pos):
         last = self.c.to_widget(self.anchors[-1])
-        return math.hypot(pos.x() - last.x(), pos.y() - last.y()) < HANDLE_PX
+        return math.hypot(pos.x() - last.x(), pos.y() - last.y()) < HANDLE_PX * self.c.reach
 
     def _update_points(self):
         pts = list(self.anchors)
@@ -610,7 +610,7 @@ class EditTool(Tool):
             return None
         for name, p in shape_handles(shape):
             w = self.c.to_widget(p)
-            if math.hypot(pos.x() - w.x(), pos.y() - w.y()) <= HANDLE_PX:
+            if math.hypot(pos.x() - w.x(), pos.y() - w.y()) <= HANDLE_PX * self.c.reach:
                 return name
         return None
 
@@ -655,7 +655,7 @@ class EditTool(Tool):
 
     # --- images
     def _handle_mm(self):
-        return self.ROTATE_PX / (self.c.scale * self.c.zoom)
+        return self.ROTATE_PX * self.c.reach / (self.c.scale * self.c.zoom)
 
     def _pick_image_handle(self, pos):
         if not self._is_image():
@@ -663,13 +663,13 @@ class EditTool(Tool):
         if self._is_text():
             for mode, p in self._text_handles(self.selection):
                 w = self.c.to_widget(p)
-                if math.hypot(pos.x() - w.x(), pos.y() - w.y()) <= HANDLE_PX:
+                if math.hypot(pos.x() - w.x(), pos.y() - w.y()) <= HANDLE_PX * self.c.reach:
                     return mode
             return None
         corners, rot, _top = image_handles(self.selection, self._handle_mm())
         for mode, p in [("rotate", rot)] + list(enumerate(corners)):
             w = self.c.to_widget(p)
-            if math.hypot(pos.x() - w.x(), pos.y() - w.y()) <= HANDLE_PX:
+            if math.hypot(pos.x() - w.x(), pos.y() - w.y()) <= HANDLE_PX * self.c.reach:
                 return mode
         return None
 
@@ -744,13 +744,50 @@ class EditTool(Tool):
     def _pick_handle(self, pos):
         if self.selection is None:
             return None
-        best, best_d = None, HANDLE_PX
+        best, best_d = None, HANDLE_PX * self.c.reach
         for i, p in enumerate(self.selection.points):
             w = self.c.to_widget(p)
             d = math.hypot(pos.x() - w.x(), pos.y() - w.y())
             if d <= best_d:
                 best, best_d = i, d
         return best
+
+    def grabs(self, pos):
+        """A handle of the selection is there (it may lie off the sheet)."""
+        if self.selection is None:
+            return False
+        if self._shape():
+            return self._pick_shape_handle(pos) is not None
+        if self._is_image():
+            return self._pick_image_handle(pos) is not None
+        return self._pick_handle(pos) is not None
+
+    def marks(self):
+        """What shows the selection, in sheet mm: (lines, main points, second
+        points), for the 3D view (paint_overlay draws them on the board)."""
+        if self._is_image():
+            e = self.ipreview if self.ipreview is not None else self.selection
+            if self._is_text(e):
+                x0, y0, x1, y1 = e.box()
+                box = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                return [box + box[:1]], [p for _m, p in self._text_handles(e)], []
+            corners, rot, top = image_handles(e, self._handle_mm())
+            return [corners + corners[:1], [top, rot]], corners, [rot]
+        stroke = self.preview.stroke or self.selection
+        if stroke is None:
+            return [], [], []
+        shape = self._shape(stroke)
+        if shape:
+            pts = [p for _n, p in shape_handles(shape)]
+            if shape["kind"] == "arc":
+                mid = ((pts[0][0] + pts[1][0]) / 2.0, (pts[0][1] + pts[1][1]) / 2.0)
+                return [pts[:2], [mid, pts[2]]], pts, []
+            return [pts + pts[:1]], pts, []
+        pts = [(p[0], p[1]) for p in stroke.points]
+        lines = []
+        for i in range(0, len(pts) - 3, 3):
+            lines += [pts[i:i + 2], pts[i + 2:i + 4]]
+        return lines, pts[::3], [p for i, p in enumerate(pts) if i % 3]
 
     def press(self, pos, pressure, mods):
         c = self.c
