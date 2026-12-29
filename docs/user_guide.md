@@ -267,7 +267,19 @@ two sheets, their last stroke is used. They need not touch exactly. With a
 single curve selected, it is extruded on both sides, like a rolled sheet of
 metal.
 
-**Draw in the 3D view** works on the selected sheet, flat or curved. A bar
+**Draw in the 3D view** first asks for the sheet, flat or curved: it lights
+up under the pointer with its name, a click takes it. Where several lie one
+over the other, the one with a stroke under the pointer comes first, and
+`Tab` or `Shift` + wheel goes to the next. A sheet already selected, or the
+only one shown, is taken at once.
+
+To go on with another sheet, click it beside the current one, or press `Tab`
+(or the sheet's name in the bar) to choose again. The tool, the colour and
+the settings follow you; undo belongs to each sheet.
+
+![Going on with another sheet, lit up under the pointer](images/33_pick_sheet.png)
+
+A bar
 at the top of the view holds the tools, undo, the colour, *Look straight at
 the sheet* and *Finish*. Tool keys (`P`, `G`, `M`, `L`, `S`…), `Ctrl+Z`,
 `[` and `]` work as on the board, whose tab stays open beside. Off the

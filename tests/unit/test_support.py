@@ -91,6 +91,20 @@ def test_curves_oriented_to_read_normally():
         assert right[0] > left[0]                           # seen from the front
 
 
+def test_sheets_under_a_ray():
+    def level(z, x=0):
+        return sp.FlatSupport((x, 0, z), (1, 0, 0), (0, 1, 0), 1.0, 100, 60)
+    a, b = CYL
+    lies = [level(0), level(50), level(20, x=500), level(200), sp.CurvedSupport(a, b)]
+    down = sp.under_ray(lies[:4], (10, 0, 100), (0, 0, -3))
+    assert [i for i, _xy in down] == [1, 0]                 # nearest first, none behind
+    assert down[0][1] == pytest.approx((60, 30))
+    assert [i for i, _xy in sp.under_ray(lies[:4], (10, 0, 100), (0, 0, 1))] == [3]
+    middle = lies[4].points([(lies[4].width / 2, lies[4].height / 2)])[0]
+    n = lies[4].normal_at(lies[4].width / 2, lies[4].height / 2)
+    assert [i for i, _xy in sp.under_ray(lies[4:], middle + 900 * n, -n)] == [0]
+
+
 def test_plane_standing_on_a_line():
     # front view (looking along +Y): a level line gives a level plane
     c, x, y, w, h = sp.frame_from_line((0, 0, 10), (100, 0, 10), (0, 1, 0))

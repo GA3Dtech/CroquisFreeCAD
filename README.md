@@ -125,7 +125,7 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **Sheet on the 3D grid** | Shows a grid (box or cylinder) around the model, only until you click: a line gives the plane through it, a cell the plane along that wall, a circle the cylinder of that radius. The new sheet covers that surface. |
 | **Sheet from a line** | (Experimental, see [Drawing in space](#drawing-in-space-experimental).) Drag a line in the 3D view (`Shift`: 15° steps): a flat sheet stands on it, perpendicular to the screen, at the depth of the model under the line. The view turns to it and the board opens. |
 | **Curved sheet** | (Experimental.) Select two crossing curves (edges, or sheets: their last stroke is used): one slides along the other and makes the surface of a new sheet. With one curve, it is extruded on both sides. Then draw on it in the 3D view. |
-| **Draw in the 3D view** | Draw on the selected sheet, flat or curved, without leaving the 3D view (`Esc`: finish). |
+| **Draw in the 3D view** | Click a sheet in the 3D view, flat or curved, and draw on it there. Click another one to go on with it; `Tab` chooses among sheets one over the other; `Esc`: finish. |
 | **Strokes to 3D curves** | (Experimental.) Turns the lines, splines, arrows and shapes of the selected sheets into real curves, to model with them. |
 | **Insert image…** | Puts a picture file on the selected sheet. |
 | **Insert table…** | Puts cells of a spreadsheet of the document on the selected sheet (or its open board) as a table that follows the spreadsheet. |

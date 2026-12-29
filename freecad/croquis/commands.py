@@ -504,6 +504,9 @@ def stop_picking():
     for holder in (_line_picker, _grid_picker):
         if holder[0] is not None:
             holder[0].stop()
+    from . import view3d
+    if view3d.picking() is not None:
+        view3d.picking().stop()
     _picker.stop()
 
 
@@ -673,16 +676,22 @@ def curved_sheet():
 
 
 def draw_in_3d():
-    """Draw on the selected sheet (or the one of the active board) in the
-    3D view. Again: finish."""
+    """Draw in the 3D view on the selected sheet, the one of the active
+    board or the only one; else on the one clicked. Again: finish."""
     from . import view3d
     if view3d.current() is not None:
         view3d.current().stop()
         return
+    if view3d.picking() is not None:
+        view3d.picking().stop()
+        return
+    stop_picking()
     obj = _drawable_sheet()
+    Gui.Selection.clearSelection()
     if obj is not None:
-        Gui.Selection.clearSelection()
         view3d.draw(obj)
+    else:
+        view3d.pick_sheet(App.ActiveDocument)
 
 
 def _drawable_sheet():
@@ -693,12 +702,15 @@ def _drawable_sheet():
     board = sheet.active_board()
     if board is not None:
         return board.canvas.document().getObject(board.sheet_name)
-    return None
+    from . import view3d
+    shown = view3d.drawable_sheets(App.ActiveDocument)
+    return shown[0] if len(shown) == 1 else None
 
 
 def _can_draw_in_3d():
     from . import view3d
-    return view3d.current() is not None or _drawable_sheet() is not None
+    return view3d.current() is not None or bool(selected_sheets()) \
+        or bool(view3d.drawable_sheets(App.ActiveDocument)) or _drawable_sheet() is not None
 
 
 def sketch_on_selection():
@@ -992,8 +1004,8 @@ def register():
                "draw on it in the 3D view"), in_space=True)),
         ("Croquis_Draw3D", _Command(
             draw_in_3d, "Draw3D.svg", tr("Draw in the 3D view"),
-            tr("Draw on the selected sheet, flat or curved, directly in the 3D view, with "
-               "the tools of the board (again, or Esc: finish)"), needs=_can_draw_in_3d)),
+            tr("Draw directly in the 3D view, with the tools of the board: click the sheet to "
+               "draw on, or select it first (again, or Esc: finish)"), needs=_can_draw_in_3d)),
         ("Croquis_StrokesToCurves", _Command(
             strokes_to_curves, "StrokesToCurves.svg", tr("Strokes to 3D curves"),
             tr("Turn the lines, splines, arrows and shapes of the selected sheets into real "

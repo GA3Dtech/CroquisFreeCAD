@@ -20,6 +20,7 @@ view3d.py (Croquis) - input taken from the 3D view:
 
   LinePicker   drag a line on the screen (sheet standing on that line);
   GridPicker   pick a plane or a cylinder of a 3D grid (grid.py);
+  SheetPicker  click the sheet to draw on;
   Draw3D       draw on a sheet, flat or curved, directly in the 3D view.
 
 All filter the mouse, pen (with its pressure) and key events of the view's
@@ -32,7 +33,7 @@ and with the other buttons and the wheel, the view navigates as usual.
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import capture, grid, icon, prefs, sheet
+from . import capture, grid, icon, model, prefs, sheet, support
 from .i18n import tr
 from .qt import QAction, QtCore, QtGui, QtWidgets, event_pos
 
@@ -122,6 +123,12 @@ class ViewInput(QtCore.QObject):
         if self.active:
             self.active = False
             self.stopped()
+            self._release()
+
+    def _release(self):
+        """Forget the widgets: a Python reference kept to those of a closed
+        view would be handed out for the next view made at its address."""
+        self.widget = self.viewport = None
 
     def stop(self):
         if not self.active:
@@ -133,6 +140,7 @@ class ViewInput(QtCore.QObject):
             except RuntimeError:
                 pass
         self.stopped()
+        self._release()
 
     # --- geometry
     def pixel(self, pos):
@@ -148,6 +156,15 @@ class ViewInput(QtCore.QObject):
         d = far - near
         d.normalize()
         return near, d
+
+    def sight(self, pos):
+        """ray() from the eye, not from the near plane: that one is set when
+        the view is drawn, what moved since may lie before it."""
+        near, d = self.ray(pos)
+        cam = camera_node(self.view)
+        if hasattr(cam, "heightAngle"):
+            return App.Vector(*cam.position.getValue().getValue()), d
+        return near - d * 1e6, d
 
     # --- events
     def eventFilter(self, obj, event):
@@ -436,6 +453,27 @@ class GridView(object):
             pass
 
 
+class Tag(QtWidgets.QLabel):
+    """Name of what a click takes, beside the pointer."""
+
+    def __init__(self, widget):
+        QtWidgets.QLabel.__init__(self, widget)
+        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+        self.setTextFormat(QtCore.Qt.PlainText)
+        self.setStyleSheet("background: #205c9e; color: white; border-radius: 4px; "
+                           "padding: 2px 6px;")
+        self.hide()
+
+    def show_at(self, pos, text):
+        self.setText(text)
+        self.adjustSize()
+        x = min(int(pos.x()) + 16, self.parentWidget().width() - self.width())
+        y = min(int(pos.y()) + 18, self.parentWidget().height() - self.height())
+        self.move(max(0, x), max(0, y))
+        self.show()
+        self.raise_()
+
+
 def frame_grid(view):
     """Isometric view of the grid of an empty document."""
     view.viewIsometric()
@@ -477,11 +515,7 @@ class GridPicker(ViewInput):
         self.shape = "face" if face is not None else prefs.get("GridShape")
         self.scene = GridView(self.view)
         self.bar = self._toolbar()
-        self.tag = QtWidgets.QLabel(self.widget)
-        self.tag.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
-        self.tag.setStyleSheet("background: #205c9e; color: white; border-radius: 4px; "
-                               "padding: 2px 6px;")
-        self.tag.hide()
+        self.tag = Tag(self.widget)
         self.rebuild()
         self.timer = QtCore.QTimer(self)        # the walls follow the camera
         self.timer.setInterval(100)
@@ -587,14 +621,10 @@ class GridPicker(ViewInput):
     def _highlight(self):
         t = self.target()
         self.scene.show(t)
-        self.tag.setVisible(t is not None and self.pos is not None)
-        if self.tag.isVisible() or (t is not None and self.pos is not None):
-            self.tag.setText(self.label(t))
-            self.tag.adjustSize()
-            x = min(int(self.pos.x()) + 16, self.widget.width() - self.tag.width())
-            y = min(int(self.pos.y()) + 18, self.widget.height() - self.tag.height())
-            self.tag.move(max(0, x), max(0, y))
-            self.tag.raise_()
+        if t is not None and self.pos is not None:
+            self.tag.show_at(self.pos, self.label(t))
+        else:
+            self.tag.hide()
 
     # --- input
     def hover(self, pos, mods):
@@ -676,6 +706,8 @@ def style_bar(bar):
 
 def place_bar(widget, bar):
     """Top centre: docks laid over the view sit on its sides."""
+    if widget is None:              # the mode is over
+        return
     try:
         size = bar.sizeHint()
         width = min(size.width(), widget.width())
@@ -717,6 +749,245 @@ def face_sheet(obj):
 
 
 # ----------------------------------------------------------------------
+#  The sheet to draw on
+# ----------------------------------------------------------------------
+class Outline(object):
+    """What GridView.show() needs to light up a sheet."""
+
+    def __init__(self, lie):
+        self.lie = lie
+
+    def mesh(self):
+        w, h = self.lie.width, self.lie.height
+        if self.lie.curved:
+            return self.lie.grid()
+        return self.lie.points([(0, h), (w, h), (0, 0), (w, 0)]).reshape(2, 2, 3)
+
+    def outline(self):
+        m = self.mesh()
+        return [list(m[0]) + list(m[1:, -1]) + list(m[-1, ::-1][1:]) + list(m[::-1, 0][1:])]
+
+
+class SheetsInView(object):
+    """The sheets of a document that can be drawn on in its 3D view, and
+    those under the pointer. Read once: made again for each mode."""
+
+    REACH_PX = 8
+
+    def __init__(self, doc, but=None):
+        self.but = but
+        self.objs = [o for o in drawable_sheets(doc) if o.Name != but]
+        self.state = self._state(self.objs)
+        self.names = [o.Name for o in self.objs]
+        self.labels = [o.Label for o in self.objs]
+        self.supports = [sheet.support_of(o) for o in self.objs]
+        self.pictures = {}
+
+    @staticmethod
+    def _state(objs):
+        return [(o.Name, o.ImagePlane.Placement.toMatrix().A) for o in objs]
+
+    def current(self, doc):
+        """Itself, or read again when sheets came, went or moved."""
+        now = [o for o in drawable_sheets(doc) if o.Name != self.but]
+        return self if self._state(now) == self.state else SheetsInView(doc, self.but)
+
+    def under(self, mode, pos):
+        """Indexes of the sheets under the pointer, the best guess first:
+        the nearest one with something drawn there (as far as it can be
+        seen: not behind an opaque paper), then from near to far."""
+        o, d = mode.sight(pos)
+        found = support.under_ray(self.supports, tuple(o), tuple(d))
+        out = [i for i, _xy in found]
+        if len(found) > 1:
+            side = mode.sight(QtCore.QPointF(pos.x() + self.REACH_PX, pos.y()))
+            for i, xy in found:
+                if self._drawn(i, xy, side):
+                    out.remove(i)
+                    out.insert(0, i)
+                    break
+                if model.paper_color(self.objs[i].Paper) is not None:
+                    break
+        return out
+
+    def _drawn(self, i, xy, side):
+        """Is something drawn on a sheet within reach of a point?"""
+        if i not in self.pictures:
+            self.pictures[i] = sheet._drawing_only(self.objs[i])
+        img, lie = self.pictures[i], self.supports[i]
+        if img.isNull():
+            return False
+        near = lie.hit(tuple(side[0]), tuple(side[1]), False)
+        reach = abs(near[0] - xy[0]) + abs(near[1] - xy[1]) if near else 0.0
+        reach = min(max(reach, 0.5), 0.05 * lie.width)
+        kx, ky = img.width() / lie.width, img.height() / lie.height
+        x0, y0 = int((xy[0] - reach) * kx), int((xy[1] - reach) * ky)
+        size = max(1, int(round(2 * reach * kx))), max(1, int(round(2 * reach * ky)))
+        spot = img.copy(x0, y0, *size)
+        spot = spot.convertToFormat(QtGui.QImage.Format_ARGB32_Premultiplied).scaled(
+            min(4, size[0]), min(4, size[1]), QtCore.Qt.IgnoreAspectRatio,
+            QtCore.Qt.SmoothTransformation)
+        return any(spot.pixelColor(x, y).alpha() > 4
+                   for x in range(spot.width()) for y in range(spot.height()))
+
+
+def drawable_sheets(doc):
+    """Sheets shown in the 3D view (notebook pages are not in space)."""
+    return [o for o in doc.findObjects("App::FeaturePython")
+            if sheet.is_sheet(o) and o.ImagePlane is not None
+            and sheet.notebook_of(o) is None and sheet.is_shown(o)]
+
+
+class SheetPicker(ViewInput):
+    """The sheet under the pointer lights up, a click takes it: done(obj).
+    Tab or Shift + wheel: the next one below. cancelled(): Esc."""
+
+    CLICK_PX = 6
+
+    def __init__(self, doc, done, cancelled=None):
+        ViewInput.__init__(self, doc)
+        self.done, self.cancelled = done, cancelled
+        self.sheets = SheetsInView(doc)
+        self.found, self.turn = [], 0
+        self.pos = self.start = None
+        self.scene = GridView(self.view)
+        self.tag = Tag(self.widget)
+        self.bar = QtWidgets.QToolBar(self.widget)
+        self.bar.setObjectName("CroquisPickBar")
+        style_bar(self.bar)
+        self.bar.addWidget(QtWidgets.QLabel(" " + tr("Click the sheet to draw on") + " "))
+        a = QAction("✕", self.bar)
+        a.setToolTip(tr("Cancel") + " (Esc)")
+        a.triggered.connect(lambda _c=False: self.cancel())
+        self.bar.addAction(a)
+        self.bar.show()
+        self.resized()
+        QtCore.QTimer.singleShot(0, self.resized)
+        self.viewport.setCursor(QtCore.Qt.PointingHandCursor)
+        status(tr("Croquis: click the sheet to draw on. Tab or Shift + wheel: the next one "
+                  "under the pointer. Esc cancels."))
+
+    def resized(self):
+        place_bar(self.widget, self.bar)
+
+    def target(self):
+        """Index of the sheet a click takes, or None."""
+        return self.found[self.turn % len(self.found)] if self.found else None
+
+    def _pick(self, pos):
+        found = self.sheets.under(self, pos)
+        if found != self.found:
+            self.turn = 0
+        self.found, self.pos = found, QtCore.QPointF(pos)
+        self._highlight()
+
+    def _highlight(self):
+        i = self.target()
+        if i is None:
+            self.scene.show(None)
+            self.tag.hide()
+            return
+        self.scene.show(Outline(self.sheets.supports[i]))
+        text = self.sheets.labels[i]
+        if len(self.found) > 1:
+            text += "  (%d/%d, Tab)" % (self.turn % len(self.found) + 1, len(self.found))
+        self.tag.show_at(self.pos, text)
+
+    def next(self, n=1):
+        if self.found:
+            self.turn = (self.turn + n) % len(self.found)
+            self._highlight()
+
+    # --- input
+    def hover(self, pos, mods):
+        self._pick(pos)
+        return bool(self.found)
+
+    def press(self, pos, pressure, mods):
+        self._pick(pos)
+        self.start = QtCore.QPointF(pos)
+        return bool(self.found)                 # beside the sheets: the view's
+
+    def release(self, pos, pressure, mods):
+        d = QtCore.QPointF(pos) - self.start
+        i = self.target()
+        if i is None or abs(d.x()) + abs(d.y()) > self.CLICK_PX:
+            return
+        name = self.sheets.names[i]
+        self.stop()
+        doc = App.listDocuments().get(self.doc_name)
+        obj = doc.getObject(name) if doc is not None else None
+        if obj is not None:
+            self.done(obj)
+
+    def wheel(self, event):
+        if not event.modifiers() & QtCore.Qt.ShiftModifier or not self.found:
+            return False
+        d = event.angleDelta()
+        n = d.y() or d.x()
+        if n:
+            self.next(-1 if n > 0 else 1)
+        return True
+
+    def wants_key(self, event):
+        return int(event.key()) in (int(QtCore.Qt.Key_Escape), int(QtCore.Qt.Key_Tab))
+
+    def key(self, event):
+        if int(event.key()) == int(QtCore.Qt.Key_Tab):
+            self.next()
+        else:
+            self.cancel()
+
+    def cancel(self):
+        self.stop()
+        if self.cancelled is not None:
+            self.cancelled()
+
+    def stopped(self):
+        global _picking
+        if _picking is self:
+            _picking = None
+        self.scene.remove()
+        status("")
+        for run in (self.viewport.unsetCursor, self.bar.hide, self.bar.deleteLater,
+                    self.tag.hide, self.tag.deleteLater):
+            try:
+                run()
+            except RuntimeError:            # the view is closed
+                pass
+
+
+_picking = None
+
+
+def picking():
+    """The choice of a sheet in progress, or None."""
+    return _picking
+
+
+def pick_sheet(doc, back=None):
+    """Choose in the 3D view the sheet to draw on. back: name of the sheet
+    drawn on until now, taken again when the choice is cancelled."""
+    global _picking
+    if _picking is not None:
+        _picking.stop()
+    tools = _current.canvas if _current is not None else None
+    if _current is not None:
+        _current.stop()
+
+    def cancelled():
+        obj = doc.getObject(back)
+        if obj is not None:
+            draw(obj, tools)
+    view = capture.view_3d(doc)
+    show_view(view)
+    _picking = SheetPicker(doc, lambda obj: draw(obj, tools),
+                           cancelled if back is not None else None)
+    view.graphicsView().setFocus()
+    return _picking
+
+
+# ----------------------------------------------------------------------
 #  Drawing in the 3D view
 # ----------------------------------------------------------------------
 class Draw3D(ViewInput):
@@ -731,6 +1002,12 @@ class Draw3D(ViewInput):
         self.last = None
         self._set_support(obj)
         self.overlay = Overlay(self.view)
+        self.others = SheetsInView(obj.Document, but=obj.Name)
+        self.away = None                # (position, sheet name) of a press on another sheet
+        self.lit = None                 # index of the other sheet lit up
+        self.scene = GridView(self.view)
+        self.scene.set_lines([(line, False) for line in Outline(self.support).outline()])
+        self.tag = Tag(self.widget)
         if self.canvas.tool not in TOOLS:
             self.canvas.set_tool("pencil")
         self.canvas.undo_stack.indexChanged.connect(self._edited)
@@ -750,6 +1027,13 @@ class Draw3D(ViewInput):
         bar.setIconSize(QtCore.QSize(20, 20))
         bar.setObjectName("CroquisDraw3DBar")
         style_bar(bar)
+        name = self.obj().Label
+        a = QAction(name if len(name) <= 20 else name[:19] + "…", bar)
+        a.setToolTip(tr("Draw on another sheet: click it in the 3D view, or press Tab to "
+                        "choose among sheets one over the other"))
+        a.triggered.connect(lambda _c=False: self.change_sheet())
+        bar.addAction(a)
+        bar.addSeparator()
         for key in TOOLS:
             bar.addAction(self.board.tool_actions[key])
         bar.addSeparator()
@@ -791,6 +1075,56 @@ class Draw3D(ViewInput):
         if obj is not None:
             face_sheet(obj)
 
+    # --- another sheet
+    def busy(self):
+        return bool(self.path or getattr(self.canvas.handler, "busy", False))
+
+    def change_sheet(self):
+        doc = App.listDocuments().get(self.doc_name)
+        if doc is not None and not self.busy():
+            pick_sheet(doc, back=self.obj_name)
+
+    def _other(self, pos):
+        """Index of the sheet a click beside this one takes, or None."""
+        if self.busy():
+            return None
+        fresh = self.others.current(App.getDocument(self.doc_name))
+        if fresh is not self.others:
+            self._light(None)
+            self.others = fresh
+        found = self.others.under(self, pos)
+        return found[0] if found else None
+
+    def _light(self, i, pos=None):
+        if i != self.lit:
+            self.lit = i
+            self.scene.show(None if i is None else Outline(self.others.supports[i]))
+            self.viewport.setCursor(QtCore.Qt.CrossCursor if i is None
+                                    else QtCore.Qt.PointingHandCursor)
+        if i is None:
+            self.tag.hide()
+        else:
+            self.tag.show_at(pos, self.others.labels[i])
+
+    def _filter(self, obj, event):
+        """A click on another sheet goes to the view too (a drag there may
+        turn it): only followed here."""
+        taken = ViewInput._filter(self, obj, event)
+        if self.away is not None and not taken and obj is self.viewport \
+                and event.type() in RELEASE and event.button() == QtCore.Qt.LeftButton:
+            (start, name), self.away = self.away, None
+            d = QtCore.QPointF(event_pos(event)) - start
+            if abs(d.x()) + abs(d.y()) <= SheetPicker.CLICK_PX:
+                QtCore.QTimer.singleShot(0, lambda: self._go_to(name))
+        return taken
+
+    def _go_to(self, name):
+        obj = self.obj()
+        target = obj.Document.getObject(name) if obj is not None else None
+        if self.active and target is not None:
+            Gui.Selection.clearSelection()      # the view selected it as well
+            draw(target, self.canvas)
+
     # --- pen -> sheet
     def _sheet_point(self, pos, inside=True):
         obj = self.obj()
@@ -813,8 +1147,14 @@ class Draw3D(ViewInput):
 
     def press(self, pos, pressure, mods):
         xy = self._sheet_point(pos)
+        self.away = None
+        if xy is None:
+            i = self._other(pos)
+            if i is not None:
+                self.away = QtCore.QPointF(pos), self.others.names[i]
         if xy is None or self.canvas.tool not in TOOLS:
             return False
+        self._light(None)
         self.path = [xy]
         self.last = xy
         self.canvas.handler.press(self._widget(xy), self._curve_pressure(pressure), mods)
@@ -843,6 +1183,11 @@ class Draw3D(ViewInput):
             if xy is not None:
                 self.canvas.handler.move(self._widget(xy), None, mods)
                 self._show()
+        elif self._sheet_point(pos) is None:
+            self._light(self._other(pos), pos)
+        else:
+            self._light(None)
+        return False
 
     # --- what is being drawn
     def _color(self):
@@ -879,7 +1224,8 @@ class Draw3D(ViewInput):
             return k in (int(QtCore.Qt.Key_Z), int(QtCore.Qt.Key_Y))
         if mods & QtCore.Qt.AltModifier:
             return False
-        if k in (int(QtCore.Qt.Key_Escape), int(QtCore.Qt.Key_BracketLeft),
+        if k in (int(QtCore.Qt.Key_Escape), int(QtCore.Qt.Key_Tab),
+                 int(QtCore.Qt.Key_BracketLeft),
                  int(QtCore.Qt.Key_BracketRight)):
             return True
         if k in (int(QtCore.Qt.Key_Return), int(QtCore.Qt.Key_Enter),
@@ -892,6 +1238,9 @@ class Draw3D(ViewInput):
                 and not getattr(self.canvas.handler, "busy", False):
             self.stop()
             return
+        if int(event.key()) == int(QtCore.Qt.Key_Tab):
+            self.change_sheet()
+            return
         self.canvas.keyPressEvent(event)
         self._show()
 
@@ -901,8 +1250,10 @@ class Draw3D(ViewInput):
             _current = None
         sheet.set_drawing(self.doc_name, self.obj_name, False)
         self.overlay.remove()
+        self.scene.remove()
         status("")
-        for run in (lambda: self.canvas.undo_stack.indexChanged.disconnect(self._edited),
+        for run in (self.tag.hide, self.tag.deleteLater,
+                    lambda: self.canvas.undo_stack.indexChanged.disconnect(self._edited),
                     lambda: self.canvas.handler.cancel(),
                     lambda: self.viewport.unsetCursor(),
                     lambda: self.bar.hide(),
@@ -921,16 +1272,33 @@ def current():
     return _current
 
 
-def draw(obj):
-    """Draw on a sheet in the 3D view (its board opens in its tab)."""
+def draw(obj, tools=None):
+    """Draw on a sheet in the 3D view (its board opens in its tab). tools:
+    canvas whose tool, colour and settings go on, from sheet to sheet."""
     global _current
+    if _picking is not None:
+        _picking.stop()
     if _current is not None:
         _current.stop()
     if not sheet.is_shown(obj):
         sheet.set_shown(obj, True)
-    board = sheet.open_board(obj)
     view = capture.view_3d(obj.Document)
-    show_view(view)
+    board = sheet.board_of(obj)
+    if board is None:
+        mdi = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
+        mdi.setUpdatesEnabled(False)            # its tab does not flash over the view
+        try:
+            board = sheet.open_board(obj)
+            show_view(view)
+        finally:
+            mdi.setUpdatesEnabled(True)
+    else:
+        show_view(view)
+    if tools is not None and tools is not board.canvas:
+        try:
+            board.canvas.take_tool_from(tools)
+        except RuntimeError:                    # its board was closed meanwhile
+            pass
     _current = Draw3D(board, obj)
     view.graphicsView().setFocus()
     return _current

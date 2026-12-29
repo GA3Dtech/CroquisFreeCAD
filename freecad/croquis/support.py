@@ -267,6 +267,21 @@ class CurvedSupport(object):
         return float(w[0]) * self.width, (1.0 - float(w[1])) * self.height
 
 
+def under_ray(supports, origin, direction):
+    """[(index, (x, y))] of the supports a line of sight meets in front of
+    its origin, nearest first."""
+    np = _np()
+    o, d = np.asarray(origin, dtype=float), _unit(direction)
+    found = []
+    for i, lie in enumerate(supports):
+        xy = lie.hit(o, d)
+        if xy is not None:
+            depth = float((lie.points([xy])[0] - o).dot(d))
+            if depth > 0:
+                found.append((depth, i, xy))
+    return [(i, xy) for _t, i, xy in sorted(found)]
+
+
 def facing(normal, toward=(1.0, -1.0, 1.0)):
     """True when a sheet with this normal is seen the right way round from
     the standard isometric view."""

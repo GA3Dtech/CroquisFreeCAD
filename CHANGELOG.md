@@ -23,7 +23,9 @@ All notable changes to this project are documented here. The format follows
   another (edges, or the last strokes of two sheets), or of one extruded
   curve. The drawing follows the surface live.
 - *Draw in the 3D view*: draw on a flat or curved sheet directly in the 3D
-  view, with the tools, pen pressure and undo of the board.
+  view, with the tools, pen pressure and undo of the board. The sheet is
+  clicked in the view, and another one at any time (`Tab`: sheets one over
+  the other), the tool and colour following.
 - *Strokes to 3D curves* and *Curved sheet to surface*: real Part curves
   and faces, to model from the sketch.
 - *Sheet from a line*, *Curved sheet* and the conversions to curves and

@@ -322,6 +322,15 @@ class SheetCanvas(QtWidgets.QWidget):
         self.settingsChanged.emit()
         self.update()
 
+    def take_tool_from(self, other):
+        """Same tool, colour and settings as another canvas."""
+        import copy
+        self.tool_settings = copy.deepcopy(other.tool_settings)
+        self.last_brush = other.last_brush
+        self.set_tool(other.tool)
+        self.reset_tool()
+        self.settingsChanged.emit()
+
     def reset_tool(self):
         """Rebuild the tool object after a mode change (eraser)."""
         self.handler.cancel()
