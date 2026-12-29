@@ -527,31 +527,46 @@ def _picked_cylinder():
 
 def sheet_on_grid():
     """A 3D grid shows around the model until one of its planes or
-    cylinders is clicked: the sheet is laid there. Again: cancel."""
+    cylinders is clicked: the sheet is laid there and drawn on in the 3D
+    view. Again: cancel (back to the sheet drawn on until now)."""
     from . import view3d
     if _grid_picker[0] is not None:
-        _grid_picker[0].stop()
+        _grid_picker[0].cancel()
         return
     stop_picking()
-    if view3d.current() is not None:
-        view3d.current().stop()
     doc = App.ActiveDocument
+    mode, tools, back = view3d.current(), None, None
+    if mode is not None:
+        if mode.doc_name == doc.Name:
+            tools, back = mode.canvas, mode.obj_name
+        mode.stop()
     face = _picked_cylinder()
 
     def closed():
         _grid_picker[0] = None
+
+    def cancelled():
+        obj = doc.getObject(back) if back is not None else None
+        if obj is not None:
+            view3d.draw(obj)
 
     view = view3d.capture.view_3d(doc)
     view3d.show_view(view)
     if view3d.model_box(doc) is None:           # empty document: frame the grid
         view3d.frame_grid(view)
     _grid_picker[0] = view3d.GridPicker(
-        doc, lambda choice, eye: sheet_on_choice(doc, choice, eye), closed, face)
+        doc, lambda choice, eye: sheet_on_choice(doc, choice, eye, tools), closed, face,
+        cancelled)
     view.graphicsView().setFocus()
 
 
-def sheet_on_choice(doc, choice, eye):
-    """New sheet on a surface of the 3D grid (grid.Choice)."""
+EDGE_ON = 0.2           # a plane tilted more than about 80° cannot be drawn on
+
+
+def sheet_on_choice(doc, choice, eye, tools=None):
+    """New sheet on a surface of the 3D grid (grid.Choice), drawn on in the
+    3D view, which stays as it is unless the plane is seen from its edge.
+    tools: canvas whose tool and colour go on."""
     from . import api, prefs, view3d
     dpi = int(prefs.get("SheetDpi"))
 
@@ -561,14 +576,16 @@ def sheet_on_choice(doc, choice, eye):
         centre, normal, up, w, h = choice.frame(eye)
         res = api.create_sheet_on_plane(floats(centre), floats(normal), floats(up), w, h,
                                         dpi=dpi, doc=doc)
-        return _open_in_space(doc.getObject(res["name"]))
-    g = choice.grid
-    res = api.create_sheet_on_cylinder(
-        floats(g.centre), floats(g.axis), choice.value, g.heights[-1] - g.heights[0],
-        toward=[float(a - b) for a, b in zip(eye, g.centre)], dpi=dpi, doc=doc)
-    obj = doc.getObject(res["name"])
+        look = view3d.capture.view_3d(doc).getViewDirection()
+        if abs(look.dot(App.Vector(*floats(normal)))) < EDGE_ON:
+            view3d.face_sheet(doc.getObject(res["name"]))
+    else:
+        g = choice.grid
+        res = api.create_sheet_on_cylinder(
+            floats(g.centre), floats(g.axis), choice.value, g.heights[-1] - g.heights[0],
+            toward=[float(a - b) for a, b in zip(eye, g.centre)], dpi=dpi, doc=doc)
     Gui.Selection.clearSelection()
-    return view3d.draw(obj)
+    return view3d.draw(doc.getObject(res["name"]), tools)
 
 
 def sheet_from_line():
@@ -1019,8 +1036,8 @@ def register():
     cmds.append(("Croquis_SheetOnGrid", _Command(
         sheet_on_grid, "SheetOnGrid.svg", tr("Sheet on the 3D grid"),
         tr("Show a 3D grid (box or cylinder) around the model and click the plane or the "
-           "cylinder the new sheet lies on; the grid then disappears (again, or Esc: "
-           "cancel)"))))
+           "cylinder the new sheet lies on, then draw on it in the 3D view (again, or "
+           "Esc: cancel)"))))
     Gui.addCommand("Croquis_SketchOnSelection", _Command(
         sketch_on_selection, "Sketcher_NewSketch", tr("New sketch on the selection"),
         tr("Sketcher sketch on the selected face or plane, or in the plane of the selected "

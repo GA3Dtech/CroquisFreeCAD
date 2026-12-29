@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Sheet on the 3D grid, body and sketch from the Croquis workbench."""
 
+import time
+
 import FreeCAD as App
 import FreeCADGui as Gui
 import pytest
@@ -36,6 +38,14 @@ def start():
     Gui.runCommand("Croquis_SheetOnGrid")
     process()
     return commands._grid_picker[0]
+
+
+def settle(seconds=0.25):
+    """Let FreeCAD's own delayed reactions to a selection happen."""
+    end = time.time() + seconds
+    while time.time() < end:
+        process(1)
+        time.sleep(0.005)
 
 
 def sheets(doc):
@@ -99,6 +109,7 @@ def test_grid_bounds(doc, view):
 
 
 def test_plane_of_the_box(doc, view):
+    look = view.getViewDirection()
     start()
     pos = hover(view, (40, 30, -20))
     drag(view, [pos, pos])
@@ -109,10 +120,59 @@ def test_plane_of_the_box(doc, view):
     assert tuple(lie.centre) == pytest.approx((40, 30, 20))
     assert lie.width * lie.scale == pytest.approx(100, abs=0.1)
     assert lie.height * lie.scale == pytest.approx(80, abs=0.1)
-    assert sheet.board_of(obj) is not None and commands._grid_picker[0] is None
-    assert view.getViewDirection().dot(App.Vector(1, 0, 0)) == pytest.approx(-1, abs=1e-3)
+    assert commands._grid_picker[0] is None
+    assert view3d.current().obj_name == obj.Name            # drawn on in the 3D view
+    assert sheet.active_board() is None                     # its board stays behind
+    assert (view.getViewDirection() - look).Length < 1e-3   # which did not turn
+    c = view3d.current().canvas
+    drag(view, [on_screen(view, p) for p in ((40, 20, 10), (40, 30, 20), (40, 40, 30))])
+    assert len(c.sheet.strokes) == 1
+    Gui.Selection.addSelection(obj)
+    settle()                                                # (1.1: the tree shows the 3D view)
+    Gui.runCommand("Croquis_EditSheet")                     # the 2D board, when wanted
+    settle()
+    assert sheet.active_board() is sheet.board_of(obj)
     # the sheet does not make the next grid bigger
     assert view3d.model_box(doc)[1][0] == pytest.approx(100, abs=0.1)
+
+
+def test_sheet_after_sheet(doc, view):
+    """From the bar of the drawing: another sheet, same tool; Esc goes back
+    to the one drawn on."""
+    QtCore, _g, _w, QtTest = qt()
+    start()
+    pos = hover(view, (40, 30, -20))
+    drag(view, [pos, pos])
+    process()
+    first = view3d.current()
+    first.canvas.set_tool("marker")
+    first.canvas.set_color("#2060c0")
+    first.add_sheet()
+    process()
+    assert view3d.current() is None and commands._grid_picker[0] is not None
+    QtTest.QTest.keyClick(view.graphicsView().viewport(), QtCore.Qt.Key_Escape)
+    process()
+    assert view3d.current().obj_name == first.obj_name and len(sheets(doc)) == 1
+    Gui.runCommand("Croquis_SheetOnGrid")                   # the toolbar does the same
+    process()
+    pos = hover(view, (50, 40, -20))                        # the line Y = 40
+    drag(view, [pos, pos])
+    process()
+    now = view3d.current()
+    assert len(sheets(doc)) == 2 and now.obj_name != first.obj_name
+    assert (now.canvas.tool, now.canvas.current()["color"]) == ("marker", "#2060c0")
+
+
+def test_plane_seen_from_its_edge(doc, view):
+    view.viewTop()
+    process()
+    start()
+    pos = hover(view, (40, 30, -20))
+    drag(view, [pos, pos])
+    process()
+    lie = sheet.support_of(sheets(doc)[0])
+    assert abs(view.getViewDirection().dot(App.Vector(*lie.normal))) == pytest.approx(1, abs=1e-3)
+    assert view3d.current() is not None
 
 
 def test_walls_follow_the_view_and_settings(doc, view):

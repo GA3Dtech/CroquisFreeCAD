@@ -278,7 +278,8 @@ défaut) les affiche. La teinte et la grille se masquent depuis l'arbre
 Grille boîte ou cylindre affichée seulement pendant le choix du plan d'une
 nouvelle feuille (`grid.py`, `view3d.GridPicker`), jamais dans le document. On
 ne voit que ses parois du fond : une ligne désigne le plan qui y passe, une
-case le plan parallèle à la paroi, un cercle un cylindre. Corps PartDesign et
+case le plan parallèle à la paroi, un cercle un cylindre. On dessine aussitôt
+dans la vue 3D, et la barre de dessin ajoute la feuille suivante. Corps PartDesign et
 esquisse dans le plan d'une feuille depuis la barre d'outils.
 
 **v0.6 : table lumineuse** (fait)

@@ -504,9 +504,10 @@ class GridPicker(ViewInput):
 
     CLICK_PX = 6
 
-    def __init__(self, doc, done, closed=None, face=None):
+    def __init__(self, doc, done, closed=None, face=None, cancelled=None):
         ViewInput.__init__(self, doc)
         self.done, self.closed, self.face = done, closed, face
+        self.cancelled = cancelled
         self.box = model_box(doc)
         self.choice = None
         self.shift = 0                  # lines away from what the pen shows
@@ -554,7 +555,7 @@ class GridPicker(ViewInput):
             bar.addWidget(spin)
         a = QAction("✕", bar)
         a.setToolTip(tr("Cancel") + " (Esc)")
-        a.triggered.connect(lambda _c=False: self.stop())
+        a.triggered.connect(lambda _c=False: self.cancel())
         bar.addAction(a)
         self.bar = bar
         bar.show()
@@ -669,9 +670,14 @@ class GridPicker(ViewInput):
     def key(self, event):
         k = int(event.key())
         if k == int(QtCore.Qt.Key_Escape):
-            self.stop()
+            self.cancel()
         else:
             self._shift(1 if k == int(QtCore.Qt.Key_Up) else -1)
+
+    def cancel(self):
+        self.stop()
+        if self.cancelled is not None:
+            self.cancelled()
 
     def stopped(self):
         self.scene.remove()
@@ -1033,6 +1039,10 @@ class Draw3D(ViewInput):
                         "choose among sheets one over the other"))
         a.triggered.connect(lambda _c=False: self.change_sheet())
         bar.addAction(a)
+        a = QAction(QtGui.QIcon(icon("SheetOnGrid.svg")), tr("Sheet on the 3D grid"), bar)
+        a.setToolTip(tr("Add a sheet on the 3D grid and go on drawing on it"))
+        a.triggered.connect(lambda _c=False: self.add_sheet())
+        bar.addAction(a)
         bar.addSeparator()
         for key in TOOLS:
             bar.addAction(self.board.tool_actions[key])
@@ -1083,6 +1093,11 @@ class Draw3D(ViewInput):
         doc = App.listDocuments().get(self.doc_name)
         if doc is not None and not self.busy():
             pick_sheet(doc, back=self.obj_name)
+
+    def add_sheet(self):
+        from . import commands
+        if not self.busy():
+            commands.sheet_on_grid()
 
     def _other(self, pos):
         """Index of the sheet a click beside this one takes, or None."""

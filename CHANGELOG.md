@@ -11,8 +11,9 @@ All notable changes to this project are documented here. The format follows
   under the sheet show through it, whatever its paper; on by default, never
   stored nor exported.
 - *Sheet on the 3D grid*: a box or cylinder grid around the model, there only
-  while placing a sheet; click the plane or the cylinder. Shape, step and size
-  in its bar and in the preferences.
+  while placing a sheet; click the plane or the cylinder, then draw on it in
+  the 3D view and add the next one from the drawing bar. Shape, step and size
+  in the grid's bar and in the preferences.
 - Toolbar: *New Part*, *New Body* (FreeCAD's) and *New sketch on the selection*,
   which also puts a Sketcher sketch in the plane of a Croquis sheet.
 - API 1.14.0: `create_sheet_on_plane`, `create_sheet_on_cylinder`,

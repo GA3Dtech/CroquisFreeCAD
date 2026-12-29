@@ -221,8 +221,12 @@ it is never in the document and never in the way of a selection.
   all around, read from outside.
 - `Up` / `Down`, or `Shift` + wheel, step to the next parallel plane. In a
   front view, that is how to choose the depth.
-- **Click** to lay the sheet: it covers that section of the grid, the view
-  turns to it and the board opens. `Esc`, or the command again, cancels.
+- **Click** to lay the sheet: it covers that section of the grid, and you draw
+  on it at once in the 3D view, which only turns if the plane is seen from
+  its edge. `Esc`, or the command again, cancels.
+- The grid button in the drawing bar adds the next sheet: sketch, add a
+  sheet, go on, with the same tool and colour. To work flat, *Edit sketch
+  sheet* or a double-click in the tree opens the 2D board at any time.
 
 The bar at the top sets the shape, the step between the lines and the size.
 *Auto* fits the model, on round coordinates; orange lines pass through the
