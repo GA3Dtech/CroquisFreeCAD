@@ -9,7 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - *See what is below* (`X`): on the board, the sketches and the model lying
   under the sheet show through it, whatever its paper; on by default, never
-  stored nor exported.
+  stored nor exported. Sketcher sketches show as clear lines, even through the
+  model; the button's menu sets the strength, and shows what is in front of
+  the sheet too.
+- Preferences: scrolling the page no longer changes the values under the
+  pointer.
 - *Sheet on the 3D grid*: a box or cylinder grid around the model, there only
   while placing a sheet; click the plane or the cylinder, then draw on it in
   the 3D view and add the next one from the drawing bar. Shape, step and size

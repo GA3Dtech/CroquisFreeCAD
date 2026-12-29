@@ -242,12 +242,18 @@ whatever its paper.
 - **Sketches below**: the other sheets, flat or curved, in true size and at
   their place, without their paper and even through the model. A sheet
   crossing this one is cut at the crossing; a perpendicular one, seen from
-  its edge, does not show.
+  its edge, does not show. Sketcher sketches and Draft drawings show as clear
+  blue lines, whatever their colour in the 3D view, even through the model.
 - **Model below**: the part of the model behind the sheet. With a 3D guide
   under the drawing, the guide already shows it and this one steps aside.
 
-The button beside the tools, or `X`, switches everything; its arrow opens the
-two choices. *Below* means behind the sheet, seen from its front. What is
+- **In front of the sheet too**: off by default. *Below* means behind the
+  sheet, seen from its front; tick this when the sheet stands behind the
+  model or crosses it, and the part before it shows as well.
+- **Strength**: how clearly all this shows, live.
+
+The button beside the tools, or `X`, switches everything; its arrow opens
+these settings, also found in the preferences. What is
 hidden in the 3D view, and notebook pages, stay hidden. The picture is taken
 again each time the board comes to the front; press `X` twice after moving
 something. Nothing of it is stored, exported, copied or used by the fill tool.

@@ -173,8 +173,9 @@ radius.
 The board works like a light table: the sketches lying on or behind the
 sheet, and the model, show through it in true size, even through an opaque
 paper. It is on by default; the button beside the tools, or `X`, switches it,
-and its menu chooses *Sketches below* and *Model below*. Only a help for
-drawing: never stored, never exported. The opacity is in the preferences.
+and its menu chooses *Sketches below* (Croquis and Sketcher ones), *Model
+below*, *In front of the sheet too*, and how strongly it all shows. Only a help
+for drawing: never stored, never exported.
 
 ### Drawing in space (experimental)
 

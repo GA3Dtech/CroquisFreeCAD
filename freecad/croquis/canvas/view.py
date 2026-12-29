@@ -1646,14 +1646,49 @@ class SheetBoard(QtWidgets.QWidget):
         btn.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
         menu = QtWidgets.QMenu(btn)
         self.below_choices = {}
-        for key, label in (("SeeSketches", tr("Sketches below")), ("SeeModel", tr("Model below"))):
+        for key, label in (("SeeSketches", tr("Sketches below")), ("SeeModel", tr("Model below")),
+                           ("SeeFront", tr("In front of the sheet too"))):
             a = menu.addAction(label)
             a.setCheckable(True)
             a.setChecked(bool(prefs.get(key)))
             a.toggled.connect(lambda on, k=key: self._below_changed(k, on))
             self.below_choices[key] = a
+        menu.addSeparator()
+        menu.addAction(self._strength_row(menu))
         btn.setMenu(menu)
         return btn
+
+    def _strength_row(self, menu):
+        """How clearly what is below shows: a slider in the menu, live."""
+        from .. import prefs
+        row = QtWidgets.QWidget(menu)
+        lay = QtWidgets.QHBoxLayout(row)
+        lay.setContentsMargins(8, 4, 8, 4)
+        self.below_strength = QtWidgets.QSlider(QtCore.Qt.Horizontal, row)
+        self.below_strength.setRange(prefs.SEE_MIN, 100)
+        self.below_strength.setValue(prefs.get("SeeStrength"))
+        self.below_strength.setMinimumWidth(120)
+        self.below_strength.valueChanged.connect(self._strength_changed)
+        lay.addWidget(QtWidgets.QLabel(tr("Strength:"), row))
+        lay.addWidget(self.below_strength, 1)
+        action = QtWidgets.QWidgetAction(menu)
+        action.setDefaultWidget(row)
+        return action
+
+    def _strength_changed(self, value):
+        from .. import prefs
+        prefs.put("SeeStrength", int(value))
+        self._show_below(self.canvas.compositor.backdrop)
+
+    def _show_below(self, img):
+        from .. import prefs
+        comp = self.canvas.compositor
+        if img is None and comp.backdrop is None:
+            return
+        comp.backdrop = img
+        comp.backdrop_opacity = max(prefs.SEE_MIN, prefs.get("SeeStrength")) / 100.0
+        comp.compose()
+        self.canvas.update()
 
     def _below_changed(self, key, on):
         from .. import prefs
@@ -1689,11 +1724,7 @@ class SheetBoard(QtWidgets.QWidget):
             except Exception as exc:
                 import FreeCAD as App
                 App.Console.PrintWarning("Croquis: what is below is not shown (%s)\n" % exc)
-        comp = self.canvas.compositor
-        if img is not None or comp.backdrop is not None:
-            comp.backdrop = img
-            comp.compose()
-            self.canvas.update()
+        self._show_below(img)
 
     # --- document
     def schedule_preview(self):

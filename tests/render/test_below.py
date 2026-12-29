@@ -78,6 +78,28 @@ def test_curved_sheet_below():
     assert (alpha[15:85, 45:155] == 255).all()              # no seams between the cells
 
 
+def test_in_front():
+    assert below.under(TOP, flat(z=30), front=True) and not below.under(TOP, flat(z=30))
+    img = below.project(TOP, [(flat(z=30), dot(50, 20))], 200, 100, front=True)
+    assert spot(img) == pytest.approx((50, 20), abs=0.6)
+
+
+def test_lines():
+    line = [(-50, 0, -40), (50, 0, 40)]                     # crosses the sheet at x = 0
+    alpha = to_array(below.project_lines(TOP, [line], 200, 100))[:, :, 3]
+    ys, xs = np.nonzero(alpha > 100)
+    assert xs.min() == pytest.approx(50, abs=2) and xs.max() == pytest.approx(100, abs=3)
+    assert set(ys) <= {48, 49, 50, 51}
+    alpha = to_array(below.project_lines(TOP, [line], 200, 100, front=True))[:, :, 3]
+    assert np.nonzero(alpha > 100)[1].max() == pytest.approx(150, abs=2)
+    hidden = [(-50, 10, 20), (0, 10, 5), (50, 10, 20)]
+    assert not to_array(below.project_lines(TOP, [hidden], 200, 100))[:, :, 3].any()
+    # goes over the sheet and back under it: two pieces
+    bump = [(-60, 0, -20), (0, 0, 20), (60, 0, -20)]
+    row = to_array(below.project_lines(TOP, [bump], 200, 100))[50, :, 3]
+    assert row[50] > 100 and row[150] > 100 and row[100] == 0
+
+
 def test_backdrop_of_the_board_only():
     data = model.SheetData(50, 40, 100, "white")
     comp = compositor.Compositor(data)
@@ -90,6 +112,10 @@ def test_backdrop_of_the_board_only():
     assert sorted(pixel[:3])[0] == pytest.approx(127, abs=3) and pixel[:3].max() == 255
     assert (to_array(comp.reference()) == plain).all()      # fill tool, copy
     assert (to_array(compositor.render_sheet(data)) == plain).all()
+    comp.backdrop_opacity = 0.5
+    comp.compose()
+    fainter = to_array(comp.image).astype(int)[int(10 * s), int(10 * s)]
+    assert sorted(fainter[:3])[0] == pytest.approx(191, abs=3)
     comp.backdrop = None
     comp.compose()
     assert (to_array(comp.image) == plain).all()

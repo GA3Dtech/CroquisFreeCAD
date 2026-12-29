@@ -74,6 +74,7 @@ class Compositor(object):
         self.hidden = set(hidden)       # id() of strokes not painted
         self.underlay = None    # QImage of the 3D view guide (format v2)
         self.backdrop = None    # QImage seen through the paper (light table, board only)
+        self.backdrop_opacity = 1.0
         self.image = new_image(self.w, self.h)
         self.load_underlay()
         self.rebuild()
@@ -322,7 +323,9 @@ class Compositor(object):
             if backdrop is not None:
                 painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
                 painter.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, True)
+                painter.setOpacity(self.backdrop_opacity)
                 painter.drawImage(QtCore.QRectF(self.bounds), backdrop)
+                painter.setOpacity(1.0)
             if self.underlay is not None and self.show_underlay \
                     and self.sheet.layers["underlay"]["visible"]:
                 painter.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)

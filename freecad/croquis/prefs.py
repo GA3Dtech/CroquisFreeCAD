@@ -55,11 +55,14 @@ DEFAULTS = {
     "SeeBelow": True,               # light table of the board: on
     "SeeSketches": True,            # ... shows the sheets under the sheet
     "SeeModel": True,               # ... and the model
-    "SeeOpacity": 45,               # ... at this opacity, %
+    "SeeFront": False,              # ... also what lies before the sheet
+    "SeeStrength": 70,              # ... this clearly, %
     "GridShape": "box",             # Sheet on the 3D grid: box, or X / Y / Z (cylinder)
     "GridStep": 0.0,                # mm between its lines, 0 = automatic
     "GridSize": 0.0,                # mm, 0 = around the model
 }
+
+SEE_MIN = 20            # %, fainter than that the light table shows nothing
 
 
 def _grp():
@@ -190,12 +193,13 @@ class PreferencePage(object):
         self.see_below = QtWidgets.QCheckBox(tr("See through the sheet on the drawing board"))
         self.see_sketches = QtWidgets.QCheckBox(tr("Sketches below"))
         self.see_model = QtWidgets.QCheckBox(tr("Model below"))
-        self.see_opacity = QtWidgets.QSpinBox()
-        self.see_opacity.setRange(5, 100)
-        self.see_opacity.setSuffix(" %")
-        for w in (self.see_below, self.see_sketches, self.see_model):
+        self.see_front = QtWidgets.QCheckBox(tr("In front of the sheet too"))
+        self.see_strength = QtWidgets.QSpinBox()
+        self.see_strength.setRange(SEE_MIN, 100)
+        self.see_strength.setSuffix(" %")
+        for w in (self.see_below, self.see_sketches, self.see_model, self.see_front):
             f.addRow(w)
-        f.addRow(tr("Opacity:"), self.see_opacity)
+        f.addRow(tr("Strength:"), self.see_strength)
         lay.addWidget(g)
 
         # --- 3D grid
@@ -259,6 +263,25 @@ class PreferencePage(object):
         f.addRow(tr("Stroke smoothing:"), self.smoothing)
         lay.addWidget(g)
         lay.addStretch(1)
+        self._keep_wheel()
+
+    def _keep_wheel(self):
+        """Scrolling the page must not change the values under the pointer."""
+        from .qt import QtCore
+        QtWidgets = _qt()
+
+        class Guard(QtCore.QObject):
+            def eventFilter(self, w, event):
+                if event.type() != QtCore.QEvent.Wheel or w.hasFocus():
+                    return False
+                event.ignore()                  # the page scrolls instead
+                return True
+
+        self._wheel = Guard(self.form)
+        for kind in (QtWidgets.QAbstractSpinBox, QtWidgets.QComboBox):
+            for w in self.form.findChildren(kind):
+                w.setFocusPolicy(QtCore.Qt.StrongFocus)
+                w.installEventFilter(self._wheel)
 
     def loadSettings(self):
         select_data(self.language, get("Language"))
@@ -277,7 +300,8 @@ class PreferencePage(object):
         self.see_below.setChecked(get("SeeBelow"))
         self.see_sketches.setChecked(get("SeeSketches"))
         self.see_model.setChecked(get("SeeModel"))
-        self.see_opacity.setValue(get("SeeOpacity"))
+        self.see_front.setChecked(get("SeeFront"))
+        self.see_strength.setValue(get("SeeStrength"))
         select_data(self.grid_shape, get("GridShape"))
         self.grid_step.setValue(get("GridStep"))
         self.grid_size.setValue(get("GridSize"))
@@ -298,7 +322,8 @@ class PreferencePage(object):
         put("SeeBelow", self.see_below.isChecked())
         put("SeeSketches", self.see_sketches.isChecked())
         put("SeeModel", self.see_model.isChecked())
-        put("SeeOpacity", self.see_opacity.value())
+        put("SeeFront", self.see_front.isChecked())
+        put("SeeStrength", self.see_strength.value())
         put("GridShape", self.grid_shape.currentData())
         put("GridStep", self.grid_step.value())
         put("GridSize", self.grid_size.value())

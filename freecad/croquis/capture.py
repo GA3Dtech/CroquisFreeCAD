@@ -291,17 +291,17 @@ def capture_plane(obj, data, style="edges", hide_sheets=True, max_px=3000):
     return img, {"mode": "plane", "style": style, "hide_sheets": bool(hide_sheets)}
 
 
-def capture_below(obj, data, max_px=1600):
+def capture_below(obj, data, max_px=1600, front=False):
     """Transparent QImage of the model under a flat sheet, without the
     sheets: the camera is on the sheet's plane, so what is in front of it
-    is left out. The document is not marked as modified."""
+    is left out (unless `front`). The document is not marked as modified."""
     import FreeCADGui as Gui
     require_gui()
     gdoc = Gui.getDocument(obj.Document.Name)
     modified = gdoc.Modified
     try:
         return _plane_shot(obj, data, sheet_planes(obj.Document), "shaded", "transparent",
-                           max_px, distance=0.01)
+                           max_px, distance=FAR if front else 0.01)
     finally:
         if not modified:
             gdoc.Modified = False

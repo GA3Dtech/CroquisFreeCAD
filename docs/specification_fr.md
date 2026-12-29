@@ -289,8 +289,10 @@ feuille, ou sur la sélection, puis le dessin interrompu reprend.
 
 Sur la planche, les croquis et le modèle situés sous la feuille se voient à
 travers elle, papier opaque compris. Les croquis sont projetés depuis leurs
-images (sans la vue 3D), le modèle est capturé caméra posée sur le plan. Simple
-aide de la planche : rien n'est enregistré ni exporté.
+images (sans la vue 3D), les esquisses tracées depuis leurs arêtes (trait net,
+même à travers le modèle), le modèle est capturé caméra posée sur le plan. Le
+menu du bouton règle l'intensité et montre au besoin ce qui est devant la
+feuille. Simple aide de la planche : rien n'est enregistré ni exporté.
 
 **Au-delà**
 - Export SVG.

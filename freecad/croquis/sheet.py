@@ -556,6 +556,7 @@ def refresh_later(obj):
 
 
 BELOW_MAX_PX = 1600       # long side of the pictures of the light table
+MODEL_BELOW = 0.7         # the model is fainter than the sketches
 _below_cache = {}         # (document, sheet) -> (what was drawn, QImage)
 
 
@@ -581,9 +582,10 @@ def can_see_below(obj):
     return obj.ImagePlane is not None and not is_curved(obj) and notebook_of(obj) is None
 
 
-def sheets_below(obj):
+def sheets_below(obj, front=False):
     """[(support, QImage)] of the sheets shown in the 3D view that lie, at
-    least partly, on or behind the plane of a flat sheet."""
+    least partly, on or behind the plane of a flat sheet (`front`: or
+    before it)."""
     from .render import below
     target = support_of(obj)
     out = []
@@ -592,15 +594,49 @@ def sheets_below(obj):
                 or notebook_of(o) is not None or not is_shown(o):
             continue
         lie = support_of(o)
-        if below.under(target, lie):
+        if below.under(target, lie, front):
             out.append((lie, _drawing_only(o)))
     return out
 
 
-def picture_below(obj, data, sketches=True, scene=True, opacity=0.45):
+def _place_in_view(obj):
+    """Placement in space of what holds an object (body, part...); None when
+    it, or something holding it, is hidden in the 3D view."""
+    place = App.Placement()
+    holder = obj
+    while holder is not None:
+        if holder.ViewObject is None or not holder.ViewObject.Visibility:
+            return None
+        if holder is not obj:
+            place = holder.Placement.multiply(place)
+        holder = holder.getParentGeoFeatureGroup()
+    return place
+
+
+def sketch_lines(doc):
+    """Polylines in space ([N x 3 points]) of the 2D objects shown in the 3D
+    view: Sketcher sketches, Draft drawings."""
+    out = []
+    for o in doc.Objects:
+        if not o.isDerivedFrom("Part::Part2DObject"):
+            continue
+        try:
+            move = _place_in_view(o)
+            if move is None:
+                continue
+            for edge in o.Shape.Edges:
+                points = edge.discretize(Deflection=max(1e-4, edge.Length / 500.0))
+                out.append([tuple(move.multVec(p)) for p in points])
+        except Exception as exc:            # a broken sketch hides no other
+            App.Console.PrintLog("Croquis: %s not shown below (%s)\n" % (o.Name, exc))
+    return out
+
+
+def picture_below(obj, data, sketches=True, scene=True, front=False):
     """Light table: what lies under a flat sheet (the other sheets, the
-    model), as a see-through QImage framed on the sheet; None when there is
-    nothing. The document is not changed."""
+    Sketcher sketches, the model), as a QImage framed on the sheet; None when
+    there is nothing. front: what lies before the sheet as well. The board
+    shows it see-through. The document is not changed."""
     if not can_see_below(obj) or not (sketches or scene):
         return None
     from .render import below
@@ -611,13 +647,17 @@ def picture_below(obj, data, sketches=True, scene=True, opacity=0.45):
     if scene:
         from . import capture
         try:
-            layers.append((capture.capture_below(obj, data, BELOW_MAX_PX), 0.6 * opacity))
+            layers.append((capture.capture_below(obj, data, BELOW_MAX_PX, front),
+                           MODEL_BELOW))
         except Exception as exc:            # no 3D view: the sketches still show
             App.Console.PrintWarning("Croquis: model below not shown (%s)\n" % exc)
     if sketches:
-        found = sheets_below(obj)
+        lines = sketch_lines(obj.Document)
+        if lines:
+            layers.append((below.project_lines(support_of(obj), lines, w, h, front), 1.0))
+        found = sheets_below(obj, front)
         if found:
-            layers.append((below.project(support_of(obj), found, w, h), opacity))
+            layers.append((below.project(support_of(obj), found, w, h, front), 1.0))
     return below.stack(w, h, layers) if layers else None
 
 
@@ -816,7 +856,7 @@ def open_board(obj):
             and board.sheet.layers["underlay"]["visible"]       # the model is there already
         return picture_below(target, board.sheet, bool(prefs.get("SeeSketches")),
                              bool(prefs.get("SeeModel")) and not guide,
-                             prefs.get("SeeOpacity") / 100.0)
+                             bool(prefs.get("SeeFront")))
 
     from . import prefs
     _watch_saves()

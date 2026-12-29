@@ -11,7 +11,7 @@ from freecad.croquis import api, capture, prefs, sheet
 
 pytestmark = pytest.mark.gui
 
-KEYS = ("SeeBelow", "SeeSketches", "SeeModel", "SeeOpacity")
+KEYS = ("SeeBelow", "SeeSketches", "SeeModel", "SeeFront", "SeeStrength")
 
 
 def line(x0, y0, x1, y1, color="#ff0000"):
@@ -143,6 +143,82 @@ def test_model_not_twice_with_the_guide(doc, scene, monkeypatch):
     board.canvas.set_layer("underlay", visible=False)
     board.see_below()
     assert calls
+
+
+def test_sketcher_sketches(doc, scene):
+    """Clear lines whatever their colour, even inside the model."""
+    import Part
+    _low, top = scene
+    prefs.put("SeeModel", False)
+    body = doc.addObject("PartDesign::Body", "Body")
+    sk = body.newObject("Sketcher::SketchObject", "Sk")
+    sk.addGeometry(Part.LineSegment(App.Vector(-60, -40, 0), App.Vector(-60, 40, 0)), False)
+    body.Placement.Base = App.Vector(-20, 0, -40)       # inside the box: x = -80
+    sk.ViewObject.LineColor = (1.0, 1.0, 1.0)
+    doc.recompute()
+    board = sheet.open_board(top)
+    r, _g, b = seen(board, -80, 0)
+    assert r < 150 and b > 200
+    prefs.put("SeeModel", True)
+    r, _g, b = seen(board, -80, 0)
+    assert r < 150 and b > 180
+    prefs.put("SeeModel", False)
+    body.ViewObject.Visibility = False                  # hidden with its body
+    assert seen(board, -80, 0) == WHITE
+    body.ViewObject.Visibility = True
+    body.Placement.Base = App.Vector(-20, 0, 40)        # before the sheet
+    assert seen(board, -80, 0) == WHITE
+    board.below_choices["SeeFront"].trigger()
+    assert seen(board, -80, 0)[0] < 150
+
+
+def test_in_front_too(doc, scene):
+    low, top = scene
+    if capture.grab(capture.view_3d(doc), 64, 48, "white").isNull():
+        pytest.skip("no OpenGL rendering here")
+    board = sheet.open_board(top)
+    assert seen(board, 60, 0) == WHITE
+    board.below_choices["SeeFront"].trigger()
+    assert max(seen(board, 60, 0)) < 245                    # the box over the sheet
+    sheet.close_board(top)
+    board = sheet.open_board(low)                           # everything is over this one
+    api.add_strokes(top.Name,
+                    [line(200, 20, 200, 130, "#0000ff")], doc=doc)
+    x = (200 / 297.0 - 0.5) * 200
+    assert seen(board, x, 0)[0] < 190
+    board.below_choices["SeeFront"].trigger()
+    assert seen(board, x, 0) == WHITE
+
+
+def test_strength(doc, scene):
+    prefs.put("SeeModel", False)
+    board = sheet.open_board(scene[1])
+    assert seen(board, 0, 0)[1] < 100                       # clear by default
+    calls = []
+    real, board.on_below = board.on_below, lambda b: calls.append(1) or real(b)
+
+    def green():
+        img = board.canvas.compositor.image
+        return img.pixelColor(img.width() // 2, img.height() // 2).green()
+
+    board.below_strength.setValue(100)
+    assert green() < 20 and prefs.get("SeeStrength") == 100
+    board.below_strength.setValue(0)                        # never down to nothing
+    assert prefs.get("SeeStrength") == prefs.SEE_MIN and 190 < green() < 215
+    assert not calls                                        # live: no new picture
+
+
+def test_scrolling_the_preferences(croquis_wb):
+    QtCore, QtGui, QtWidgets, _t = qt()
+    page = prefs.PreferencePage()
+    page.loadSettings()
+    spin = page.see_strength
+    value = spin.value()
+    p = QtCore.QPointF(5, 5)
+    event = QtGui.QWheelEvent(p, p, QtCore.QPoint(), QtCore.QPoint(0, -120), QtCore.Qt.NoButton,
+                              QtCore.Qt.NoModifier, QtCore.Qt.NoScrollPhase, False)
+    QtWidgets.QApplication.sendEvent(spin, event)
+    assert spin.value() == value and not event.isAccepted()     # left to the page
 
 
 def test_not_offered(doc, croquis_wb):

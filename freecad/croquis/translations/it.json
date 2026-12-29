@@ -268,6 +268,8 @@
   "See through the sheet on the drawing board": "Vedi attraverso il foglio sul tavolo da disegno",
   "Sketches below": "Schizzi sottostanti",
   "Model below": "Modello sottostante",
+  "In front of the sheet too": "Anche davanti al foglio",
+  "Strength:": "Intensità:",
   "Step:": "Passo:",
   "Hide FreeCAD while capturing the screen": "Nascondi FreeCAD durante la cattura dello schermo",
   "To capture another application behind FreeCAD's window. Off: FreeCAD stays visible (TechDraw pages, spreadsheets, 3D view).": "Per catturare un'altra applicazione dietro la finestra di FreeCAD. Disattivato: FreeCAD resta visibile (pagine TechDraw, fogli di calcolo, vista 3D).",
