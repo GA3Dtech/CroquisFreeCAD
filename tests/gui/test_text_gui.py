@@ -4,7 +4,7 @@ double-click edits, panel settings, callout tip stays when the box moves."""
 
 import FreeCADGui as Gui
 import pytest
-from conftest import process, qt
+from conftest import process, qt, settle
 from test_gui import drag, key
 
 from freecad.croquis import api, sheet
@@ -37,15 +37,15 @@ def test_typing_keeps_keys_and_escape_validates(board, doc):
     key(c, QtCore.Qt.Key_T)
     assert c.tool == "text" and b.text_panel.isVisibleTo(b)
     process(10)             # the text panel (QML) finishes loading before typing
-    p = c.to_widget((30, 40))
     names = sorted(o.Name for o in doc.Objects)
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(obj)
     # FreeCAD 1.1 may activate the new document's 3D view tab late, after
     # the board: bring the board forward again before typing
-    process(10)
+    settle()
     sheet.open_board(obj)
     process(10)
+    p = c.to_widget((30, 40))
     click(c, p.x(), p.y())
     ed = c.editor
     # the focus widget of its window (hasFocus() is False while the test

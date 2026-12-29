@@ -5,8 +5,7 @@
 import FreeCAD as App
 import FreeCADGui as Gui
 import pytest
-from conftest import process, qt
-from test_grid_gui import settle
+from conftest import process, qt, settle
 from test_pick_sheet_gui import ARC, UPRIGHT, click, level
 
 from freecad.croquis import api, capture, commands, sheet, view3d

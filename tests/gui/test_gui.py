@@ -7,7 +7,7 @@ import os
 import FreeCAD as App
 import FreeCADGui as Gui
 import pytest
-from conftest import process, qt
+from conftest import process, qt, settle
 
 from freecad.croquis import api, model, qml_host, sheet
 
@@ -188,6 +188,9 @@ def test_copy_paste_on_board_keep_document_objects(board, doc):
     names = sorted(o.Name for o in doc.Objects)
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(obj.ImagePlane)
+    settle()
+    sheet.open_board(obj)                   # FreeCAD 1.1: before the 3D view again
+    process()
     QtWidgets.QApplication.clipboard().clear()
     key(b.canvas, QtCore.Qt.Key_C, QtCore.Qt.ControlModifier)
     key(b.canvas, QtCore.Qt.Key_V, QtCore.Qt.ControlModifier)

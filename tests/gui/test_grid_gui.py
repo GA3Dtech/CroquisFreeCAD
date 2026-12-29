@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Sheet on the 3D grid, body and sketch from the Croquis workbench."""
 
-import time
-
 import FreeCAD as App
 import FreeCADGui as Gui
 import pytest
-from conftest import process, qt
+from conftest import process, qt, settle
 from test_supports_gui import drag, on_screen, send
 
 from freecad.croquis import api, capture, commands, prefs, sheet, view3d
@@ -38,14 +36,6 @@ def start():
     Gui.runCommand("Croquis_SheetOnGrid")
     process()
     return commands._grid_picker[0]
-
-
-def settle(seconds=0.25):
-    """Let FreeCAD's own delayed reactions to a selection happen."""
-    end = time.time() + seconds
-    while time.time() < end:
-        process(1)
-        time.sleep(0.005)
 
 
 def sheets(doc):
@@ -128,9 +118,9 @@ def test_plane_of_the_box(doc, view):
     drag(view, [on_screen(view, p) for p in ((40, 20, 10), (40, 30, 20), (40, 40, 30))])
     assert len(c.sheet.strokes) == 1
     Gui.Selection.addSelection(obj)
-    settle()                                                # (1.1: the tree shows the 3D view)
+    settle(0.5)                                             # (1.1: the tree shows the 3D view)
     Gui.runCommand("Croquis_EditSheet")                     # the 2D board, when wanted
-    settle()
+    process()
     assert sheet.active_board() is sheet.board_of(obj)
     # the sheet does not make the next grid bigger
     assert view3d.model_box(doc)[1][0] == pytest.approx(100, abs=0.1)
