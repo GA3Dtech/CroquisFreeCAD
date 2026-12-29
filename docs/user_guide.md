@@ -252,8 +252,9 @@ whatever its paper.
   model or crosses it, and the part before it shows as well.
 - **Strength**: how clearly all this shows, live.
 
-The button beside the tools, or `X`, switches everything; its arrow opens
-these settings, also found in the preferences. What is
+The button beside the tools, or `X`, switches everything; the arrow next to it
+opens these settings, also found in the preferences (ticking one switches the
+light table on). What is
 hidden in the 3D view, and notebook pages, stay hidden. The picture is taken
 again each time the board comes to the front; press `X` twice after moving
 something. Nothing of it is stored, exported, copied or used by the fill tool.

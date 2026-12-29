@@ -1098,9 +1098,7 @@ class Draw3D(ViewInput):
         bar.addSeparator()
         for key in TOOLS:
             if key == "shape":
-                btn = self.board.new_shape_button(bar)      # the whole button opens the
-                btn.setPopupMode(QtWidgets.QToolButton.InstantPopup)    # list: for a pen
-                bar.addWidget(btn)
+                bar.addWidget(self.board.new_shape_button(bar))
             else:
                 bar.addAction(self.board.tool_actions[key])
         bar.addSeparator()

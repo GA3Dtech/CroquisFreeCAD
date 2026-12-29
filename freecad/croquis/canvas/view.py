@@ -1374,10 +1374,10 @@ class SheetBoard(QtWidgets.QWidget):
             group.addAction(a)
             self.tool_actions[key] = a
             if key == "shape":
-                tb.addWidget(self._shape_button(a))
+                self._shape_button(tb, a)
             else:
                 tb.addAction(a)
-        tb.addWidget(self._below_button())      # early: never in the overflow menu
+        self._below_button(tb)                  # early: never in the overflow menu
         tb.addSeparator()
 
         self.color_btn = QtWidgets.QToolButton()
@@ -1462,9 +1462,20 @@ class SheetBoard(QtWidgets.QWidget):
                             "image plane (also done when the board closes)"))
             a.triggered.connect(self.apply)
 
-    def _shape_button(self, action):
-        """One button for the shapes, with a drop-down menu; it shows and
-        reuses the last shape chosen."""
+    def _menu_arrow(self, menu, tip):
+        """Narrow button opening `menu`, beside the button it belongs to: the
+        arrow Qt draws inside a button covers half of a small icon."""
+        btn = QtWidgets.QToolButton(self)
+        btn.setText("\u25be")
+        btn.setToolTip(tip)
+        btn.setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }")
+        btn.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+        btn.setMenu(menu)
+        return btn
+
+    def _shape_button(self, tb, action):
+        """One button for the shapes, and the arrow of their menu; it shows
+        and reuses the last shape chosen."""
         labels = {"circle": tr("Circle"), "ellipse": tr("Ellipse"),
                   "rect": tr("Rectangle (Shift: square)"), "arc": tr("Arc")}
         self.shape_actions = {}
@@ -1472,14 +1483,18 @@ class SheetBoard(QtWidgets.QWidget):
             m = QAction(QtGui.QIcon(icon(SHAPE_ICONS[kind])), labels[kind], self)
             m.triggered.connect(lambda _c=False, k=kind: self.choose_shape(k))
             self.shape_actions[kind] = m
-        self.shape_button = self.new_shape_button(self, action)
-        return self.shape_button
+        tb.addAction(action)
+        menu = QtWidgets.QMenu(self)
+        menu.addActions(list(self.shape_actions.values()))
+        self.shape_arrow = self._menu_arrow(menu, tr("Choose the shape"))
+        tb.addWidget(self.shape_arrow)
 
-    def new_shape_button(self, parent, action=None):
-        """The shapes' button, also for the bar of the 3D view."""
+    def new_shape_button(self, parent):
+        """The shapes' button of the bar of the 3D view: the whole button
+        opens the list, for a pen."""
         btn = QtWidgets.QToolButton(parent)
-        btn.setDefaultAction(action or self.tool_actions["shape"])
-        btn.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
+        btn.setDefaultAction(self.tool_actions["shape"])
+        btn.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         menu = QtWidgets.QMenu(btn)
         menu.addActions(list(self.shape_actions.values()))
         btn.setMenu(menu)
@@ -1629,8 +1644,9 @@ class SheetBoard(QtWidgets.QWidget):
             self.canvas.clear_sheet()
 
     # --- light table
-    def _below_button(self):
-        """Switch of the light table; its menu says what is seen."""
+    def _below_button(self, tb):
+        """Switch of the light table, and the arrow of the menu saying what is
+        seen."""
         from .. import prefs
         self.below_action = QAction(QtGui.QIcon(icon("SeeBelow.svg")),
                                     tr("See what is below"), self)
@@ -1641,10 +1657,8 @@ class SheetBoard(QtWidgets.QWidget):
             "Light table: the sketches and the model lying under the sheet show through it, "
             "whatever its paper; never exported (X)"))
         self.below_action.toggled.connect(lambda on: self._below_changed("SeeBelow", on))
-        btn = QtWidgets.QToolButton(self)
-        btn.setDefaultAction(self.below_action)
-        btn.setPopupMode(QtWidgets.QToolButton.MenuButtonPopup)
-        menu = QtWidgets.QMenu(btn)
+        tb.addAction(self.below_action)
+        menu = QtWidgets.QMenu(self)
         self.below_choices = {}
         for key, label in (("SeeSketches", tr("Sketches below")), ("SeeModel", tr("Model below")),
                            ("SeeFront", tr("In front of the sheet too"))):
@@ -1655,8 +1669,9 @@ class SheetBoard(QtWidgets.QWidget):
             self.below_choices[key] = a
         menu.addSeparator()
         menu.addAction(self._strength_row(menu))
-        btn.setMenu(menu)
-        return btn
+        self.below_arrow = self._menu_arrow(menu, tr("What shows, and how strongly"))
+        self.below_arrow.setEnabled(self.on_below is not None)
+        tb.addWidget(self.below_arrow)
 
     def _strength_row(self, menu):
         """How clearly what is below shows: a slider in the menu, live."""
@@ -1678,6 +1693,7 @@ class SheetBoard(QtWidgets.QWidget):
     def _strength_changed(self, value):
         from .. import prefs
         prefs.put("SeeStrength", int(value))
+        self.below_action.setChecked(True)
         self._show_below(self.canvas.compositor.backdrop)
 
     def _show_below(self, img):
@@ -1693,6 +1709,9 @@ class SheetBoard(QtWidgets.QWidget):
     def _below_changed(self, key, on):
         from .. import prefs
         prefs.put(key, bool(on))
+        if on and not self.below_action.isChecked():    # asked for: it must show
+            self.below_action.setChecked(True)          # (comes back here)
+            return
         self.see_below()
 
     def _guide_toggled(self):

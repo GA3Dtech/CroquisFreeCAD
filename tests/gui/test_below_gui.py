@@ -236,7 +236,44 @@ def test_switch_beside_the_tools(doc, scene):
     """Within reach on a narrow window (not in the toolbar's overflow)."""
     board = sheet.open_board(scene[1])
     widgets = [board.toolbar.widgetForAction(a) for a in board.toolbar.actions()]
-    index = [i for i, w in enumerate(widgets)
-             if w is not None and getattr(w, "defaultAction", lambda: None)()
-             is board.below_action]
-    assert index and index[0] < widgets.index(board.color_btn)
+    button = board.toolbar.widgetForAction(board.below_action)
+    assert widgets.index(button) < widgets.index(board.color_btn)
+
+
+def test_the_whole_button_switches(doc, scene):
+    """The menu has its own button: no arrow over the switch, nor over the
+    shapes' button."""
+    QtCore, _g, _w, QtTest = qt()
+    prefs.put("SeeModel", False)
+    board = sheet.open_board(scene[1])
+    process()
+    bar = board.toolbar
+    for action, arrow in ((board.below_action, board.below_arrow),
+                          (board.tool_actions["shape"], board.shape_arrow)):
+        button = bar.widgetForAction(action)
+        assert button.menu() is None and arrow.menu() is not None
+        assert 0 <= arrow.x() - button.geometry().right() < 12      # side by side
+        assert button.width() >= bar.iconSize().width()
+    button = bar.widgetForAction(board.below_action)
+    for x in (2, button.width() // 2, button.width() - 3):          # up to its right edge
+        was = board.below_action.isChecked()
+        QtTest.QTest.mouseClick(button, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier,
+                                QtCore.QPoint(x, button.height() - 4))
+        assert board.below_action.isChecked() is not was
+
+
+def test_a_choice_switches_it_on(doc, scene):
+    prefs.put("SeeModel", False)
+    prefs.put("SeeSketches", False)
+    prefs.put("SeeBelow", False)
+    board = sheet.open_board(scene[1])
+    board.below_choices["SeeSketches"].trigger()
+    assert board.below_action.isChecked() and prefs.get("SeeBelow") is True
+    assert seen(board, 0, 0)[1] < 100
+    board.below_action.trigger()
+    board.below_choices["SeeSketches"].trigger()            # unticked: stays off
+    assert not board.below_action.isChecked()
+    board.below_choices["SeeSketches"].setChecked(True)
+    board.below_action.trigger()
+    board.below_strength.setValue(50)
+    assert board.below_action.isChecked() and seen(board, 0, 0)[1] < 150
