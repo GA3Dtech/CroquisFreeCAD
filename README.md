@@ -125,7 +125,7 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **Sheet on the 3D grid** | Shows a grid (box or cylinder) around the model, only until you click: a line gives the plane through it, a cell the plane along that wall, a circle the cylinder of that radius. The new sheet covers that surface. |
 | **Sheet from a line** | (Experimental, see [Drawing in space](#drawing-in-space-experimental).) Drag a line in the 3D view (`Shift`: 15° steps): a flat sheet stands on it, perpendicular to the screen, at the depth of the model under the line. The view turns to it and the board opens. |
 | **Curved sheet** | (Experimental.) Select two crossing curves (edges, or sheets: their last stroke is used): one slides along the other and makes the surface of a new sheet. With one curve, it is extruded on both sides. Then draw on it in the 3D view. |
-| **Draw in the 3D view** | (Experimental.) Draw on the selected sheet, flat or curved, without leaving the 3D view (`Esc`: finish). |
+| **Draw in the 3D view** | Draw on the selected sheet, flat or curved, without leaving the 3D view (`Esc`: finish). |
 | **Strokes to 3D curves** | (Experimental.) Turns the lines, splines, arrows and shapes of the selected sheets into real curves, to model with them. |
 | **Insert image…** | Puts a picture file on the selected sheet. |
 | **Insert table…** | Puts cells of a spreadsheet of the document on the selected sheet (or its open board) as a table that follows the spreadsheet. |
@@ -135,7 +135,7 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **Send to TechDraw** | Puts the selected sheet or page on the selected TechDraw page, else on a new A4 page, fitted on it, and opens the page. The view follows the sheet each time it is written. |
 | **Show / hide the sketches** | Shows or hides every sketch sheet of the document at once (`C`, `V`); notebook pages stay hidden. |
 | **Curved sheet to surface** | (Experimental. Menu and tree context menu.) Turns the surface of a curved sheet into a real face. |
-| **New Body** / **New sketch on the selection** | (Second toolbar.) PartDesign's own *New Body*, and a Sketcher sketch on the selected face or plane, or in the plane of the selected Croquis sheet, to trace the drawing with constraints. |
+| **New Part** / **New Body** / **New sketch on the selection** | FreeCAD's own *New Part* and *New Body*, and a Sketcher sketch on the selected face or plane, or in the plane of the selected Croquis sheet, to trace the drawing with constraints. |
 | **Move to notebook** / **Show in 3D** | (Menu and tree context menu.) Makes the selected sheets pages of the notebook, off the 3D view, or takes pages out of it, back in the scene. |
 
 ![New sheet dialog](docs/images/05_new_sheet_dialog_qml.png)
@@ -178,7 +178,8 @@ drawing: never stored, never exported. The opacity is in the preferences.
 ### Drawing in space (experimental)
 
 Off by default: tick *Drawing in space (experimental)* in *Edit >
-Preferences > Croquis* to get these commands. They are still being tested
+Preferences > Croquis* to get these commands, at the right end of the
+toolbar (*Draw in the 3D view* is always there). They are still being tested
 and may change.
 
 ![Drawing on a curved sheet in the 3D view](docs/images/30_draw_in_3d.png)

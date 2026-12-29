@@ -549,7 +549,7 @@ def sheet_on_grid():
 
 def sheet_on_choice(doc, choice, eye):
     """New sheet on a surface of the 3D grid (grid.Choice)."""
-    from . import api, prefs, sheet, view3d
+    from . import api, prefs, view3d
     dpi = int(prefs.get("SheetDpi"))
 
     def floats(v):
@@ -565,9 +565,7 @@ def sheet_on_choice(doc, choice, eye):
         toward=[float(a - b) for a, b in zip(eye, g.centre)], dpi=dpi, doc=doc)
     obj = doc.getObject(res["name"])
     Gui.Selection.clearSelection()
-    if _space_enabled():
-        return view3d.draw(obj)
-    return sheet.open_board(obj)
+    return view3d.draw(obj)
 
 
 def sheet_from_line():
@@ -828,17 +826,33 @@ def export_pdf():
                                  + "\n")
 
 
-# Filled by register(); kept as module lists for init_gui
-TOOLBAR = []
-MENU = []
-CONTEXT = []
-
-# From the sketch to the model: second toolbar, end of the menu
-MODELLING = ["PartDesign_Body", "Croquis_SketchOnSelection"]
-
-# Experimental: offered when the preference DrawInSpace is on
-IN_SPACE = ("Croquis_SheetFromLine", "Croquis_CurvedSheet", "Croquis_Draw3D",
-            "Croquis_StrokesToCurves", "Croquis_SheetToSurface")
+# The toolbar and the menu, group by group, in the order of the work. The
+# experimental group comes last: showing it does not move the other buttons.
+GROUPS = [
+    # structure of the model (FreeCAD's own commands), sketch to model with
+    ["Std_Part", "PartDesign_Body", "Croquis_SketchOnSelection"],
+    # sheets of the 3D scene: place, then draw
+    ["Croquis_SheetOnGrid", "Croquis_NewSheet", "Croquis_SheetOnFace",
+     "Croquis_EditSheet", "Croquis_Draw3D"],
+    # taking notes
+    ["Croquis_NewNotebookPage", "Croquis_ScreenCapture", "Croquis_InsertTable",
+     "Croquis_InsertImage", "Croquis_NewSheetFromClipboard",
+     "Croquis_MoveToNotebook", "Croquis_ShowIn3D"],
+    # the 3D view, output
+    ["Croquis_ToggleSheets", "Croquis_Capture3D", "Croquis_ShowPanel"],
+    ["Croquis_SendToTechDraw", "Croquis_ExportPdf", "Croquis_ExportPng"],
+    # experimental: offered when the preference DrawInSpace is on
+    ["Croquis_SheetFromLine", "Croquis_CurvedSheet", "Croquis_StrokesToCurves",
+     "Croquis_SheetToSurface"],
+]
+IN_SPACE = tuple(GROUPS[-1])
+MENU_ONLY = ("Croquis_ShowPanel", "Croquis_MoveToNotebook", "Croquis_ShowIn3D",
+             "Croquis_SheetToSurface")
+CONTEXT = ["Croquis_EditSheet", "Croquis_Draw3D", "Croquis_SketchOnSelection",
+           "Croquis_InsertImage", "Croquis_InsertTable",
+           "Croquis_MoveToNotebook", "Croquis_ShowIn3D",
+           "Croquis_SendToTechDraw", "Croquis_ExportPdf", "Croquis_ExportPng",
+           "Croquis_CurvedSheet", "Croquis_StrokesToCurves", "Croquis_SheetToSurface"]
 
 
 def _space_enabled():
@@ -851,25 +865,40 @@ def offered(names):
     return [n for n in names if n not in IN_SPACE or _space_enabled()]
 
 
+def _layout(left_out=()):
+    """The groups as FreeCAD wants them, with separators between."""
+    out = []
+    for group in GROUPS:
+        names = offered([n for n in group if n not in left_out])
+        if names:
+            out += (["Separator"] if out else []) + names
+    return out
+
+
+def toolbar():
+    return _layout(MENU_ONLY)
+
+
+def menu():
+    return _layout()
+
+
 def fill_workbench(wb):
-    wb.appendToolbar("Croquis", offered(TOOLBAR))
-    if MODELLING[0] not in Gui.listCommands():
+    if "PartDesign_Body" not in Gui.listCommands():
         try:
             import PartDesignGui  # noqa: F401  (registers its commands)
         except ImportError:
             pass
-    wb.appendToolbar("Croquis Part Design", MODELLING)
-    wb.appendMenu("Croquis", offered(MENU) + ["Separator"] + MODELLING)
+    wb.appendToolbar("Croquis", toolbar())
+    wb.appendMenu("Croquis", menu())
 
 
 def refresh_workbench():
     """Toolbar and menu again after a change of preference, without a
     restart; ends what a hidden command had started."""
     if not _space_enabled():
-        from . import view3d
-        for mode in (view3d.current(), _line_picker[0]):
-            if mode is not None:
-                mode.stop()
+        if _line_picker[0] is not None:
+            _line_picker[0].stop()
     wb = Gui.listWorkbenches().get("CroquisWorkbench")
     try:
         ready = "Croquis" in wb.listToolbars()
@@ -877,7 +906,6 @@ def refresh_workbench():
         ready = False
     if ready:
         wb.removeToolbar("Croquis")
-        wb.removeToolbar("Croquis Part Design")
         wb.removeMenu("Croquis")
         fill_workbench(wb)
         if Gui.activeWorkbench().name() == "CroquisWorkbench":
@@ -885,7 +913,7 @@ def refresh_workbench():
 
 
 def register():
-    """Add every command to FreeCAD."""
+    """Add every command to FreeCAD (their order in the toolbar: GROUPS)."""
     cmds = [
         ("Croquis_NewSheet", _Command(
             new_sheet, "NewSheet.svg", tr("New sketch sheet"),
@@ -965,8 +993,7 @@ def register():
         ("Croquis_Draw3D", _Command(
             draw_in_3d, "Draw3D.svg", tr("Draw in the 3D view"),
             tr("Draw on the selected sheet, flat or curved, directly in the 3D view, with "
-               "the tools of the board (again, or Esc: finish)"), needs=_can_draw_in_3d,
-            in_space=True)),
+               "the tools of the board (again, or Esc: finish)"), needs=_can_draw_in_3d)),
         ("Croquis_StrokesToCurves", _Command(
             strokes_to_curves, "StrokesToCurves.svg", tr("Strokes to 3D curves"),
             tr("Turn the lines, splines, arrows and shapes of the selected sheets into real "
@@ -988,25 +1015,3 @@ def register():
            "Croquis sheet, to trace the drawing")))
     for name, cmd in cmds:
         Gui.addCommand(name, cmd)
-    TOOLBAR[:] = [name for name, _c in cmds]
-    MENU[:] = list(TOOLBAR)
-    TOOLBAR.remove("Croquis_ShowPanel")         # menu only
-    for name in ("Croquis_MoveToNotebook", "Croquis_ShowIn3D", "Croquis_SheetToSurface"):
-        TOOLBAR.remove(name)                    # menu and context menu
-    for name, after in (("Croquis_NewNotebookPage", "Croquis_NewSheetFromClipboard"),
-                        ("Croquis_ScreenCapture", "Croquis_NewNotebookPage"),
-                        ("Croquis_SendToTechDraw", "Croquis_ExportPng"),
-                        ("Croquis_SheetOnGrid", "Croquis_SheetOnFace"),
-                        ("Croquis_SheetFromLine", "Croquis_SheetOnGrid"),
-                        ("Croquis_CurvedSheet", "Croquis_SheetFromLine"),
-                        ("Croquis_Draw3D", "Croquis_CurvedSheet"),
-                        ("Croquis_StrokesToCurves", "Croquis_Draw3D")):
-        for lst in (TOOLBAR, MENU):
-            lst.remove(name)
-            lst.insert(lst.index(after) + 1, name)
-    CONTEXT[:] = ["Croquis_EditSheet", "Croquis_InsertImage", "Croquis_InsertTable",
-                  "Croquis_ExportPng",
-                  "Croquis_ExportPdf", "Croquis_SendToTechDraw", "Croquis_MoveToNotebook",
-                  "Croquis_ShowIn3D", "Croquis_Draw3D", "Croquis_CurvedSheet",
-                  "Croquis_StrokesToCurves", "Croquis_SheetToSurface",
-                  "Croquis_SketchOnSelection"]

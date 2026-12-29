@@ -342,16 +342,17 @@ def test_drawing_in_space_is_a_preference(doc, croquis_wb):
     choose(True)                                            # at once, no restart
     try:
         some, many, context = shown()
-        assert len(some) == 4 and many == few + 4 and len(context) == 4
+        assert len(some) == 3 and many == few + 4 and len(context) == 3     # + separator
         assert line.isActive()
         Gui.activateWorkbench("PartWorkbench")              # changed from elsewhere
         choose(False)
         Gui.activateWorkbench("CroquisWorkbench")
         assert shown() == (set(), few, set())
         choose(True)
-        obj = [o for o in doc.Objects if sheet.is_sheet(o)][0]
-        view3d.draw(obj)
-        process()
+        Gui.runCommand("Croquis_SheetFromLine")
+        assert commands._line_picker[0] is not None
     finally:
         choose(False)
-    assert view3d.current() is None and shown()[1] == few
+    assert commands._line_picker[0] is None and shown()[1] == few
+    Gui.Selection.addSelection([o for o in doc.Objects if sheet.is_sheet(o)][0])
+    assert Gui.Command.get("Croquis_Draw3D").isActive()     # always offered

@@ -267,7 +267,7 @@
   "To capture another application behind FreeCAD's window. Off: FreeCAD stays visible (TechDraw pages, spreadsheets, 3D view).": "Per catturare un'altra applicazione dietro la finestra di FreeCAD. Disattivato: FreeCAD resta visibile (pagine TechDraw, fogli di calcolo, vista 3D).",
   "Experimental": "Sperimentale",
   "Drawing in space (experimental)": "Disegno nello spazio (sperimentale)",
-  "Adds the commands Sheet from a line, Curved sheet, Draw in the 3D view, Strokes to 3D curves and Curved sheet to surface.": "Aggiunge i comandi \"Foglio da una linea\", \"Foglio curvo\", \"Disegna nella vista 3D\", \"Tratti in curve 3D\", \"Foglio curvo in superficie\".",
+  "Adds the commands Sheet from a line, Curved sheet, Strokes to 3D curves and Curved sheet to surface.": "Aggiunge i comandi \"Foglio da una linea\", \"Foglio curvo\", \"Tratti in curve 3D\", \"Foglio curvo in superficie\".",
   "Still being tested: these functions may change or misbehave. Turning them off hides their commands; existing sheets stay as they are.": "Ancora in prova: queste funzioni possono cambiare o comportarsi male. Disattivarle nasconde i loro comandi; i fogli esistenti restano come sono.",
   "Pen input": "Input penna",
   "Exponent applied to the tablet pressure: above 1 a harder press is needed, below 1 a light touch already gives a dark stroke.": "Esponente applicato alla pressione della tavoletta: sopra 1 serve premere di più, sotto 1 un tocco leggero dà già un tratto scuro.",

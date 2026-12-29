@@ -267,7 +267,8 @@ texturée (ViewProvider) ; ses courbes sont copiées dans la propriété
 `Support`. Le dessin dans la vue 3D transmet les points du stylet à la planche
 ouverte : outils, pression et annulation sont les siens. Reste possible : lien
 paramétrique vers les courbes sources, guide 3D déplié sur une feuille courbe.
-Ces commandes sont expérimentales : la préférence `DrawInSpace` (désactivée par
+*Dessiner dans la vue 3D* est toujours proposé ; les autres commandes sont
+expérimentales : la préférence `DrawInSpace` (désactivée par
 défaut) les affiche. La teinte et la grille se masquent depuis l'arbre
 (`ShowSurface`) et reviennent pendant le dessin dans la vue 3D.
 
@@ -277,7 +278,7 @@ Grille boîte ou cylindre affichée seulement pendant le choix du plan d'une
 nouvelle feuille (`grid.py`, `view3d.GridPicker`), jamais dans le document. On
 ne voit que ses parois du fond : une ligne désigne le plan qui y passe, une
 case le plan parallèle à la paroi, un cercle un cylindre. Corps PartDesign et
-esquisse dans le plan d'une feuille depuis une seconde barre d'outils.
+esquisse dans le plan d'une feuille depuis la barre d'outils.
 
 **v0.6 : table lumineuse** (fait)
 

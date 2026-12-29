@@ -251,7 +251,8 @@ A curved sheet has no light table: draw on it in the 3D view.
 
 ## Drawing in space
 
-These commands are experimental and off by default: tick *Drawing in space
+**Draw in the 3D view** is always at hand, beside *Edit sketch sheet*. The
+other commands are experimental and off by default: tick *Drawing in space
 (experimental)* in *Edit > Preferences > Croquis*. They appear at once, and
 unticking it hides them again; the sheets already made stay as they are.
 
@@ -294,9 +295,9 @@ Good to know:
 
 ## From the sketch to the model
 
-A second toolbar, *Croquis Part Design*, saves a change of workbench:
+The left end of the toolbar saves a change of workbench:
 
-- **New Body** is PartDesign's own command.
+- **New Part** and **New Body** are FreeCAD's own commands.
 - **New sketch on the selection**: with a Croquis sheet selected, a Sketcher
   sketch opens in its plane, in the active body if there is one, with your
   drawing under it to trace. With a face or a plane selected, or nothing, it
@@ -392,7 +393,8 @@ paper is transparent).
   applications behind it.
 - **See what is below**: on or off, sketches, model, opacity.
 - **Sheet on the 3D grid**: its shape, step and size.
-- **Experimental**: the *Drawing in space* commands, off by default.
+- **Experimental**: *Sheet from a line*, *Curved sheet*, *Strokes to 3D
+  curves* and *Curved sheet to surface*, off by default.
 - **Pen input**: pressure curve, pressure simulated from mouse speed,
   stroke smoothing.
 

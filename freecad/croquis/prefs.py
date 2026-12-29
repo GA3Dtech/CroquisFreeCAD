@@ -51,7 +51,7 @@ DEFAULTS = {
     "LiveUpdate": True,             # the 3D view follows the board after each change
     "FaceGuide": "shaded",          # Sketch on a face: none / edges / wireframe / shaded
     "ScreenCaptureHideFreeCAD": False,  # Screen capture: FreeCAD minimized during the grab
-    "DrawInSpace": False,           # experimental: curved sheets, drawing in the 3D view
+    "DrawInSpace": False,           # experimental: sheet from a line, curved sheets
     "SeeBelow": True,               # light table of the board: on
     "SeeSketches": True,            # ... shows the sheets under the sheet
     "SeeModel": True,               # ... and the model
@@ -228,7 +228,7 @@ class PreferencePage(object):
         f = QtWidgets.QFormLayout(g)
         self.space = QtWidgets.QCheckBox(tr("Drawing in space (experimental)"))
         self.space.setToolTip(tr(
-            "Adds the commands Sheet from a line, Curved sheet, Draw in the 3D view, "
+            "Adds the commands Sheet from a line, Curved sheet, "
             "Strokes to 3D curves and Curved sheet to surface."))
         f.addRow(self.space)
         note = QtWidgets.QLabel(tr(

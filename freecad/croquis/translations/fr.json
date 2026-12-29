@@ -267,7 +267,7 @@
   "To capture another application behind FreeCAD's window. Off: FreeCAD stays visible (TechDraw pages, spreadsheets, 3D view).": "Pour capturer une autre application derrière la fenêtre de FreeCAD. Désactivé : FreeCAD reste visible (pages TechDraw, tableurs, vue 3D).",
   "Experimental": "Expérimental",
   "Drawing in space (experimental)": "Dessin dans l'espace (expérimental)",
-  "Adds the commands Sheet from a line, Curved sheet, Draw in the 3D view, Strokes to 3D curves and Curved sheet to surface.": "Ajoute les commandes « Feuille depuis un trait », « Feuille courbe », « Dessiner dans la vue 3D », « Traits en courbes 3D », « Feuille courbe en surface ».",
+  "Adds the commands Sheet from a line, Curved sheet, Strokes to 3D curves and Curved sheet to surface.": "Ajoute les commandes « Feuille depuis un trait », « Feuille courbe », « Traits en courbes 3D », « Feuille courbe en surface ».",
   "Still being tested: these functions may change or misbehave. Turning them off hides their commands; existing sheets stay as they are.": "Encore en test : ces fonctions peuvent changer ou mal se comporter. Les désactiver masque leurs commandes ; les feuilles existantes restent telles quelles.",
   "Pen input": "Saisie au stylet",
   "Exponent applied to the tablet pressure: above 1 a harder press is needed, below 1 a light touch already gives a dark stroke.": "Exposant appliqué à la pression de la tablette : au-dessus de 1 il faut appuyer plus fort, en dessous de 1 un effleurement donne déjà un trait foncé.",

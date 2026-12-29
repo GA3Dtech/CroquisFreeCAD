@@ -135,13 +135,11 @@ def test_walls_follow_the_view_and_settings(doc, view):
     assert prefs.get("GridStep") == 10
 
 
-@pytest.mark.parametrize("in_space", [False, True])
-def test_cylinder_of_a_selected_face(doc, view, in_space):
+def test_cylinder_of_a_selected_face(doc, view):
     cyl = doc.addObject("Part::Cylinder", "Cylinder")
     cyl.Radius, cyl.Height = 25, 50
     cyl.Placement.Base = App.Vector(200, 100, 0)
     doc.recompute()
-    prefs.put("DrawInSpace", in_space)
     try:
         view.viewTop()
         view.fitAll()
@@ -158,11 +156,10 @@ def test_cylinder_of_a_selected_face(doc, view, in_space):
         process()
         (obj,) = sheets(doc)
         assert sheet.is_curved(obj) and sheet.board_of(obj) is not None
-        assert (view3d.current() is not None) is in_space
+        assert view3d.current() is not None                 # drawn on in the 3D view
     finally:
         if view3d.current() is not None:
             view3d.current().stop()
-        prefs.put("DrawInSpace", False)
 
 
 def test_empty_document(doc, croquis_wb):
@@ -176,11 +173,6 @@ def test_empty_document(doc, croquis_wb):
 
 
 def test_body_and_sketch(doc, view):
-    wb = Gui.activeWorkbench()
-    assert wb.getToolbarItems()["Croquis Part Design"] == ["PartDesign_Body",
-                                                           "Croquis_SketchOnSelection"]
-    commands.refresh_workbench()
-    assert len(wb.getToolbarItems()["Croquis Part Design"]) == 2
     s = api.create_sheet_on_plane([50, 0, 20], [0, -1, 0], width_mm=100, height_mm=40, doc=doc)
     Gui.runCommand("PartDesign_Body")
     process()
@@ -206,3 +198,33 @@ def test_body_and_sketch(doc, view):
     Gui.ActiveDocument.resetEdit()
     process()
     Gui.activateWorkbench("CroquisWorkbench")
+
+
+def test_toolbar_order(doc, croquis_wb):
+    """Structure first, drawing, notes, output; experimental last, so that
+    showing it moves nothing."""
+    def items():
+        commands.refresh_workbench()
+        return list(Gui.activeWorkbench().getToolbarItems()["Croquis"])
+    plain = items()
+    assert plain[:4] == ["Std_Part", "PartDesign_Body", "Croquis_SketchOnSelection", "Separator"]
+    assert plain[4] == "Croquis_SheetOnGrid"
+    side = plain.index("Croquis_EditSheet")
+    assert plain[side + 1] == "Croquis_Draw3D"
+    note = plain.index("Croquis_NewNotebookPage")
+    assert plain[note + 1:note + 3] == ["Croquis_ScreenCapture", "Croquis_InsertTable"]
+    assert plain[-1] != "Separator" and not set(plain) & set(commands.IN_SPACE)
+    prefs.put("DrawInSpace", True)
+    try:
+        assert items() == plain + ["Separator", "Croquis_SheetFromLine", "Croquis_CurvedSheet",
+                                   "Croquis_StrokesToCurves"]
+    finally:
+        prefs.put("DrawInSpace", False)
+        commands.refresh_workbench()
+    # every command has its place, and exists
+    placed = [n for g in commands.GROUPS for n in g]
+    known = Gui.listCommands()
+    assert len(placed) == len(set(placed)) and set(placed) <= set(known)
+    assert {n for n in known if n.startswith("Croquis_")} == \
+        {n for n in placed if n.startswith("Croquis_")}
+    assert set(commands.CONTEXT) <= set(placed)

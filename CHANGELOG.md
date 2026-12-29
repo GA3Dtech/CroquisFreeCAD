@@ -13,7 +13,7 @@ All notable changes to this project are documented here. The format follows
 - *Sheet on the 3D grid*: a box or cylinder grid around the model, there only
   while placing a sheet; click the plane or the cylinder. Shape, step and size
   in its bar and in the preferences.
-- Second toolbar: *New Body* (PartDesign's) and *New sketch on the selection*,
+- Toolbar: *New Part*, *New Body* (FreeCAD's) and *New sketch on the selection*,
   which also puts a Sketcher sketch in the plane of a Croquis sheet.
 - API 1.14.0: `create_sheet_on_plane`, `create_sheet_on_cylinder`,
   `create_sketch_on_sheet`.
@@ -26,7 +26,8 @@ All notable changes to this project are documented here. The format follows
   view, with the tools, pen pressure and undo of the board.
 - *Strokes to 3D curves* and *Curved sheet to surface*: real Part curves
   and faces, to model from the sketch.
-- These commands are experimental and off by default: *Drawing in space
+- *Sheet from a line*, *Curved sheet* and the conversions to curves and
+  surfaces are experimental and off by default: *Drawing in space
   (experimental)* in the preferences shows them, without a restart.
 - *Show the surface when not drawing* (right click on a curved sheet in the
   tree): off, only the drawing remains; the surface comes back while drawing
@@ -36,6 +37,8 @@ All notable changes to this project are documented here. The format follows
   metadata gives `curved` and `surface_visible`.
 
 ### Changed
+- Toolbar and menu grouped by step: model structure, sheets and drawing,
+  notes, 3D view, output, experimental commands last.
 - CI: FreeCAD 26.3 (final) instead of 26.3rc3.
 
 ## [0.5.0] - 2026-11-30
