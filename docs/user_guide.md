@@ -319,6 +319,14 @@ The left end of the toolbar saves a change of workbench:
   drawing under it to trace. With a face or a plane selected, or nothing, it
   is PartDesign's own *New sketch*.
 
+- **Move or rotate**: FreeCAD's *Transform* tool, with its arrows, on what is
+  selected: a sheet (picked in the tree or in the view), a body, a part, any
+  object. With nothing selected it takes the only sheet, or the one you click.
+  *OK* or the command again keeps the new place, *Cancel* puts it back; it is
+  one undo step. While drawing in the 3D view, the same button in the drawing
+  bar moves the sheet you draw on, then you go on drawing. A curved sheet
+  stays on its curves and does not move.
+
 The sketch is placed once: moving the sheet afterwards does not move it.
 FreeCAD opens the sketch in the Sketcher workbench, so the drawing boards are
 saved and closed.

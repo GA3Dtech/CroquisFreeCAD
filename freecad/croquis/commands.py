@@ -507,6 +507,7 @@ def stop_picking():
     from . import view3d
     if view3d.picking() is not None:
         view3d.picking().stop()
+    view3d.end_move()
     _picker.stop()
 
 
@@ -730,6 +731,72 @@ def _can_draw_in_3d():
         or bool(view3d.drawable_sheets(App.ActiveDocument)) or _drawable_sheet() is not None
 
 
+def _movable():
+    """What *Move or rotate* takes: "sheet" (see _sheet_to_move), "other" (an
+    object of the model, FreeCAD's own command), "pick", or None."""
+    from . import view3d
+    if Gui.Control.activeDialog():
+        return None
+    if len(selected_sheets()) == 1:
+        return "sheet"
+    if Gui.Selection.getSelection():
+        return "other" if Gui.isCommandActive("Std_TransformManip") else None
+    if _sheet_to_move() is not None:
+        return "sheet"
+    return "pick" if view3d.drawable_sheets(App.ActiveDocument) else None
+
+
+def _sheet_to_move():
+    """The selected sheet, else the one drawn on in the 3D view, else the one
+    of the active board or the only one."""
+    from . import view3d
+    mode = view3d.current()
+    if mode is not None and not selected_sheets():
+        return mode.obj()
+    return _drawable_sheet()
+
+
+def _can_move():
+    from . import view3d
+    return view3d.moving() is not None or _movable() is not None
+
+
+def move_selection():
+    """FreeCAD's Transform tool on the selection; a sheet moves by its image
+    plane, without looking for it in the tree. Nothing selected: the sheet
+    drawn on, else the one clicked. Again: finish."""
+    from . import view3d
+    if view3d.moving() is not None:
+        view3d.moving().finish()
+        return
+    if view3d.picking() is not None:
+        view3d.picking().stop()
+        return
+    kind, doc = _movable(), App.ActiveDocument
+    if kind == "sheet":
+        move_sheet(_sheet_to_move())
+    elif kind == "pick":
+        stop_picking()
+        view3d.pick_sheet(doc, done=move_sheet, prompt=tr("Click the sheet to move"))
+    elif kind == "other" and not view3d.move(doc):
+        _cannot(tr("this object cannot be moved"))
+
+
+def move_sheet(obj):
+    from . import sheet, view3d
+    if sheet.is_curved(obj):
+        _cannot(tr("a curved sheet stays on its curves: it cannot be moved"))
+    elif sheet.notebook_of(obj) is not None:
+        _cannot(tr("a notebook page is not in the 3D view: it cannot be moved"))
+    else:
+        view3d.move(obj.Document, obj)
+
+
+def _cannot(text):
+    App.Console.PrintWarning("Croquis: %s\n" % text)
+    _status("Croquis: " + text)
+
+
 def sketch_on_selection():
     """Sketcher sketch: in the plane of the selected Croquis sheet, in the
     active body when there is one; for anything else (face, plane, nothing)
@@ -859,7 +926,7 @@ def export_pdf():
 # experimental group comes last: showing it does not move the other buttons.
 GROUPS = [
     # structure of the model (FreeCAD's own commands), sketch to model with
-    ["Std_Part", "PartDesign_Body", "Croquis_SketchOnSelection"],
+    ["Std_Part", "PartDesign_Body", "Croquis_SketchOnSelection", "Croquis_Move"],
     # sheets of the 3D scene: place, then draw
     ["Croquis_SheetOnGrid", "Croquis_NewSheet", "Croquis_SheetOnFace",
      "Croquis_EditSheet", "Croquis_Draw3D"],
@@ -877,8 +944,8 @@ GROUPS = [
 IN_SPACE = tuple(GROUPS[-1])
 MENU_ONLY = ("Croquis_ShowPanel", "Croquis_MoveToNotebook", "Croquis_ShowIn3D",
              "Croquis_SheetToSurface")
-CONTEXT = ["Croquis_EditSheet", "Croquis_Draw3D", "Croquis_SketchOnSelection",
-           "Croquis_InsertImage", "Croquis_InsertTable",
+CONTEXT = ["Croquis_EditSheet", "Croquis_Draw3D", "Croquis_Move",
+           "Croquis_SketchOnSelection", "Croquis_InsertImage", "Croquis_InsertTable",
            "Croquis_MoveToNotebook", "Croquis_ShowIn3D",
            "Croquis_SendToTechDraw", "Croquis_ExportPdf", "Croquis_ExportPng",
            "Croquis_CurvedSheet", "Croquis_StrokesToCurves", "Croquis_SheetToSurface"]
@@ -1042,5 +1109,10 @@ def register():
         sketch_on_selection, "Sketcher_NewSketch", tr("New sketch on the selection"),
         tr("Sketcher sketch on the selected face or plane, or in the plane of the selected "
            "Croquis sheet, to trace the drawing")))
+    cmds.append(("Croquis_Move", _Command(
+        move_selection, "Std_TransformManip", tr("Move or rotate"),
+        tr("Move or rotate the selected sheet, body, part or object in space, with "
+           "FreeCAD's Transform tool; nothing selected: click the sheet to move"),
+        needs=_can_move)))
     for name, cmd in cmds:
         Gui.addCommand(name, cmd)

@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows
   in the grid's bar and in the preferences.
 - Toolbar: *New Part*, *New Body* (FreeCAD's) and *New sketch on the selection*,
   which also puts a Sketcher sketch in the plane of a Croquis sheet.
+- *Move or rotate*: FreeCAD's Transform tool on the selected sheet, without
+  looking for its image in the tree, or on a body, a part, any object; also in
+  the bar while drawing in the 3D view, which goes on afterwards.
 - API 1.14.0: `create_sheet_on_plane`, `create_sheet_on_cylinder`,
   `create_sketch_on_sheet`.
 - *Sheet from a line*: drag a line in the 3D view, a flat sheet stands on

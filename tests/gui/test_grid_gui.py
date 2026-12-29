@@ -267,8 +267,9 @@ def test_toolbar_order(doc, croquis_wb):
         commands.refresh_workbench()
         return list(Gui.activeWorkbench().getToolbarItems()["Croquis"])
     plain = items()
-    assert plain[:4] == ["Std_Part", "PartDesign_Body", "Croquis_SketchOnSelection", "Separator"]
-    assert plain[4] == "Croquis_SheetOnGrid"
+    assert plain[:5] == ["Std_Part", "PartDesign_Body", "Croquis_SketchOnSelection",
+                         "Croquis_Move", "Separator"]
+    assert plain[5] == "Croquis_SheetOnGrid"
     side = plain.index("Croquis_EditSheet")
     assert plain[side + 1] == "Croquis_Draw3D"
     note = plain.index("Croquis_NewNotebookPage")

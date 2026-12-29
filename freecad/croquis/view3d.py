@@ -21,7 +21,8 @@ view3d.py (Croquis) - input taken from the 3D view:
   LinePicker   drag a line on the screen (sheet standing on that line);
   GridPicker   pick a plane or a cylinder of a 3D grid (grid.py);
   SheetPicker  click the sheet to draw on;
-  Draw3D       draw on a sheet, flat or curved, directly in the 3D view.
+  Draw3D       draw on a sheet, flat or curved, directly in the 3D view;
+  Moving       FreeCAD's Transform tool, then back to the drawing.
 
 All filter the mouse, pen (with its pressure) and key events of the view's
 widget. Draw3D turns the pen position into a point of the sheet
@@ -850,7 +851,7 @@ class SheetPicker(ViewInput):
 
     CLICK_PX = 6
 
-    def __init__(self, doc, done, cancelled=None):
+    def __init__(self, doc, done, cancelled=None, prompt=None):
         ViewInput.__init__(self, doc)
         self.done, self.cancelled = done, cancelled
         self.sheets = SheetsInView(doc)
@@ -861,7 +862,8 @@ class SheetPicker(ViewInput):
         self.bar = QtWidgets.QToolBar(self.widget)
         self.bar.setObjectName("CroquisPickBar")
         style_bar(self.bar)
-        self.bar.addWidget(QtWidgets.QLabel(" " + tr("Click the sheet to draw on") + " "))
+        prompt = prompt or tr("Click the sheet to draw on")
+        self.bar.addWidget(QtWidgets.QLabel(" " + prompt + " "))
         a = QAction("✕", self.bar)
         a.setToolTip(tr("Cancel") + " (Esc)")
         a.triggered.connect(lambda _c=False: self.cancel())
@@ -870,8 +872,8 @@ class SheetPicker(ViewInput):
         self.resized()
         QtCore.QTimer.singleShot(0, self.resized)
         self.viewport.setCursor(QtCore.Qt.PointingHandCursor)
-        status(tr("Croquis: click the sheet to draw on. Tab or Shift + wheel: the next one "
-                  "under the pointer. Esc cancels."))
+        status("Croquis: " + prompt + ". " + tr("Tab or Shift + wheel: the next one under the "
+                                               "pointer. Esc cancels."))
 
     def resized(self):
         place_bar(self.widget, self.bar)
@@ -971,10 +973,12 @@ def picking():
     return _picking
 
 
-def pick_sheet(doc, back=None):
-    """Choose in the 3D view the sheet to draw on. back: name of the sheet
-    drawn on until now, taken again when the choice is cancelled."""
+def pick_sheet(doc, back=None, done=None, prompt=None):
+    """Choose in the 3D view the sheet to draw on, or to give to done(obj)
+    (prompt: what is asked then). back: name of the sheet drawn on until
+    now, taken again when the choice is cancelled."""
     global _picking
+    end_move()
     if _picking is not None:
         _picking.stop()
     tools = _current.canvas if _current is not None else None
@@ -987,8 +991,8 @@ def pick_sheet(doc, back=None):
             draw(obj, tools)
     view = capture.view_3d(doc)
     show_view(view)
-    _picking = SheetPicker(doc, lambda obj: draw(obj, tools),
-                           cancelled if back is not None else None)
+    _picking = SheetPicker(doc, done or (lambda obj: draw(obj, tools)),
+                           cancelled if back is not None else None, prompt)
     view.graphicsView().setFocus()
     return _picking
 
@@ -1060,6 +1064,11 @@ class Draw3D(ViewInput):
         a = QAction(QtGui.QIcon(icon("FaceSheet.svg")), tr("Look straight at the sheet"), bar)
         a.triggered.connect(lambda _c=False: self.face())
         bar.addAction(a)
+        a = QAction(Gui.getIcon("Std_TransformManip"), tr("Move or rotate"), bar)
+        a.setToolTip(tr("Move or rotate this sheet in space, then go on drawing on it"))
+        a.setEnabled(not self.support.curved)
+        a.triggered.connect(lambda _c=False: self.move_sheet())
+        bar.addAction(a)
         a = QAction(tr("Finish"), bar)
         a.setToolTip(tr("Stop drawing in the 3D view") + " (Esc)")
         a.triggered.connect(lambda _c=False: self.stop())
@@ -1098,6 +1107,11 @@ class Draw3D(ViewInput):
         from . import commands
         if not self.busy():
             commands.sheet_on_grid()
+
+    def move_sheet(self):
+        obj = self.obj()
+        if obj is not None and not self.busy():
+            move(obj.Document, obj)
 
     def _other(self, pos):
         """Index of the sheet a click beside this one takes, or None."""
@@ -1291,6 +1305,7 @@ def draw(obj, tools=None):
     """Draw on a sheet in the 3D view (its board opens in its tab). tools:
     canvas whose tool, colour and settings go on, from sheet to sheet."""
     global _current
+    end_move()
     if _picking is not None:
         _picking.stop()
     if _current is not None:
@@ -1327,3 +1342,90 @@ def show_view(view):
     mdi = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
     if w is not None and mdi is not None:
         mdi.setActiveSubWindow(w)
+
+
+# ----------------------------------------------------------------------
+#  Moving a sheet, or any object
+# ----------------------------------------------------------------------
+class Moving(object):
+    """FreeCAD's Transform tool at work. When it ends (OK, Cancel, Esc), the
+    drawing it interrupted goes on. back: (sheet name, canvas) or None."""
+
+    def __init__(self, doc, back):
+        self.doc_name, self.back = doc.Name, back
+        Gui.addDocumentObserver(self)
+
+    def slotResetEdit(self, vobj):
+        if vobj.Object.Document.Name == self.doc_name:
+            QtCore.QTimer.singleShot(0, self._ended)    # once FreeCAD is done with it
+
+    def slotDeletedDocument(self, gdoc):
+        if gdoc.Document.Name == self.doc_name:
+            self.forget()
+
+    def _ended(self):
+        if _moving is not self:
+            return
+        self.forget()
+        doc = App.ActiveDocument
+        if self.back is None or doc is None or doc.Name != self.doc_name:
+            return
+        obj = doc.getObject(self.back[0])
+        if obj is not None:
+            draw(obj, self.back[1])
+
+    def forget(self):
+        """Leave the Transform tool alone: nothing follows it."""
+        global _moving
+        if _moving is self:
+            _moving = None
+            Gui.removeDocumentObserver(self)
+
+    def finish(self):
+        """End the tool, what was moved stays there."""
+        if self.doc_name in App.listDocuments():
+            Gui.getDocument(self.doc_name).resetEdit()
+
+
+_moving = None
+
+
+def moving():
+    """The Transform tool started from Croquis, or None."""
+    return _moving
+
+
+def end_move():
+    """End a move in progress without going back to the drawing."""
+    if _moving is not None:
+        mode = _moving
+        mode.forget()
+        mode.finish()
+
+
+def move(doc, obj=None):
+    """FreeCAD's Transform tool on a flat sheet (its image plane), or on the
+    selection when obj is None. False: that cannot be moved."""
+    global _moving
+    end_move()
+    if _picking is not None:
+        _picking.stop()
+    back = None
+    if _current is not None:
+        if _current.doc_name == doc.Name:
+            back = _current.obj_name, _current.canvas
+        _current.stop()                 # it takes the mouse
+    show_view(capture.view_3d(doc))
+    gdoc = Gui.getDocument(doc.Name)
+    _moving = Moving(doc, back)
+    if obj is None:
+        Gui.runCommand("Std_TransformManip")
+    else:
+        if not sheet.is_shown(obj):
+            sheet.set_shown(obj, True)
+        Gui.Selection.clearSelection()          # its highlight would hide the drawing
+        gdoc.setEdit(obj.ImagePlane, 1)         # 1: Transform
+    if gdoc.getInEdit() is None:
+        _moving._ended()
+        return False
+    return True

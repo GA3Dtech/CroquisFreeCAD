@@ -280,7 +280,9 @@ nouvelle feuille (`grid.py`, `view3d.GridPicker`), jamais dans le document. On
 ne voit que ses parois du fond : une ligne désigne le plan qui y passe, une
 case le plan parallèle à la paroi, un cercle un cylindre. On dessine aussitôt
 dans la vue 3D, et la barre de dessin ajoute la feuille suivante. Corps PartDesign et
-esquisse dans le plan d'une feuille depuis la barre d'outils.
+esquisse dans le plan d'une feuille depuis la barre d'outils. *Déplacer ou
+tourner* (`view3d.move`) lance l'outil Transformer de FreeCAD sur l'image de la
+feuille, ou sur la sélection, puis le dessin interrompu reprend.
 
 **v0.6 : table lumineuse** (fait)
 

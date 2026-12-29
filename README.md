@@ -136,6 +136,7 @@ Requires FreeCAD 1.1 or newer (tested on 1.1.x, 26.3 and the 27.1 development bu
 | **Show / hide the sketches** | Shows or hides every sketch sheet of the document at once (`C`, `V`); notebook pages stay hidden. |
 | **Curved sheet to surface** | (Experimental. Menu and tree context menu.) Turns the surface of a curved sheet into a real face. |
 | **New Part** / **New Body** / **New sketch on the selection** | FreeCAD's own *New Part* and *New Body*, and a Sketcher sketch on the selected face or plane, or in the plane of the selected Croquis sheet, to trace the drawing with constraints. |
+| **Move or rotate** | FreeCAD's *Transform* tool on the selected sheet (no need to find its image in the tree), body, part or object. Nothing selected: the only sheet, or the one you click. Also in the bar while drawing in the 3D view: the drawing goes on once it is moved. |
 | **Move to notebook** / **Show in 3D** | (Menu and tree context menu.) Makes the selected sheets pages of the notebook, off the 3D view, or takes pages out of it, back in the scene. |
 
 ![New sheet dialog](docs/images/05_new_sheet_dialog_qml.png)

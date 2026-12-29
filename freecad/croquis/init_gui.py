@@ -46,7 +46,9 @@ class CroquisWorkbench(Gui.Workbench):
         # Drawing boards live only in this workbench: leaving it saves and
         # closes them, the sheets stay in the scene as image planes
         try:
-            from . import sheet
+            from . import sheet, view3d
+            if view3d.moving() is not None:
+                view3d.moving().forget()        # FreeCAD's own tool: it goes on
             commands.stop_picking()
             sheet.close_all_boards()
         except Exception as exc:
